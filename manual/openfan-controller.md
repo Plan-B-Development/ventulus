@@ -41,7 +41,9 @@ Set that path in the daemon's config (`/etc/ventulus/daemon.toml`):
 port = "/dev/serial/by-id/usb-Karanovic_Research_OpenFan_...-if00"
 ```
 
-Auto-detection is fine for trying it out; pin the `by-id` path so the controller comes back reliably after a reboot. The daemon's [Serial device setup](https://github.com/Plan-B-Development/ventulusd/blob/main/docs/USER_GUIDE.md#serial-device-setup-openfancontroller) section has the full configuration reference.
+Auto-detection is fine for trying it out; pin the `by-id` path so the controller comes back reliably after a reboot.
+
+**The name changes with the 2026-10-09 firmware.** From that release the board calls itself `OpenFan-Controller` over USB instead of `OpenFan`, and it has one serial interface instead of two. So its `by-id` link becomes `usb-Karanovic_Research_OpenFan-Controller_<serial>-if00`, and a pinned path to the old name no longer exists. The daemon still finds the controller, because a configured port never switches detection off, but re-pin the new path after updating: run `ls -la /dev/serial/by-id/` again and put the new name in `daemon.toml`. The daemon's [Serial device setup](https://github.com/Plan-B-Development/ventulusd/blob/main/docs/USER_GUIDE.md#serial-device-setup-openfancontroller) section has the full configuration reference.
 
 ## Serial / USB access (permissions)
 

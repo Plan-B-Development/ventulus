@@ -47,6 +47,7 @@ def image(
     *,
     size: int = 0x1000,
     names: bool = True,
+    product: bytes = b"OpenFan",
     info: dict[str, str] | None = None,
     extra_info: bytes = b"",
     configs: tuple[bytes, ...] = (CONFIG,),
@@ -71,7 +72,7 @@ def image(
             struct.pack_into("<HHII", img, records + 12 * n, 6, 0x5052, ident, FLASH_BASE + at)
             at += len(text) + 1
     if names:
-        blob = b"\0OpenFan\0Karanovic Research\0"
+        blob = b"\0" + product + b"\0Karanovic Research\0"
         img[0x400 : 0x400 + len(blob)] = blob
     lines = b"".join(
         b"\0" + f"{k}:{v}\r\n".encode() for k, v in (INFO if info is None else info).items()
@@ -218,6 +219,11 @@ class TestRefusals:
     def test_firmware_for_another_board(self):
         assert "not OpenFAN firmware" in problems(uf2_file(image(names=False)))
 
+    def test_the_2026_10_09_product_name_is_openfan_firmware(self):
+        # DEC-509: the product became "OpenFan-Controller"; a Pico SDK name is not.
+        assert inspect_uf2(uf2_file(image(product=b"OpenFan-Controller"))).ok
+        assert "not OpenFAN firmware" in problems(uf2_file(image(product=b"Pico")))
+
     def test_many_problems_are_counted_not_all_listed(self):
         r = inspect_uf2(uf2_file(image(), family=0))
         assert r.blocks == 16 and len(r.problems) == uf2.MAX_LISTED_PROBLEMS + 1
@@ -267,6 +273,18 @@ class TestKnownReleases:
 
     def test_an_unpublished_file_matches_nothing(self):
         assert inspect_uf2(uf2_file(image())).release is None
+
+    def test_both_2026_10_09_files_are_known_by_their_published_fingerprints(self):
+        # DEC-509: re-hashed from the GitHub release assets (2026-11-27); the
+        # daemon's table holds the same pair.
+        for sha, size in (
+            ("55095b996569ee95822248f1c6f8805d7d13fae9afb5c383df312ca0d727f55e", 78336),
+            ("717427958de37dae11c3bceed74f50002dbff4b808fc2256a97fe8a8c468d6fd", 77824),
+        ):
+            r = known_release(sha)
+            assert r is not None and r.name.startswith("2026-10-09 release"), sha
+            assert (r.size, r.broken) == (size, "")
+        assert len({r.sha256 for r in KNOWN_RELEASES}) == len(KNOWN_RELEASES)
 
     def test_fw_01_is_the_one_release_refused(self):
         refused = [r.name for r in KNOWN_RELEASES if r.broken]
@@ -351,6 +369,10 @@ def test_real_firmware_files_pass_and_published_ones_are_recognised():
             continue
         assert r.ok, (path.name, r.problems)
         assert r.info and "FW_REV" in r.info, path.name
-        assert r.usb_config_descriptor_hex, path.name
+        if r.release is not None and r.release.name.startswith("2026-10-09"):
+            # Builds its USB descriptor at run time (upstream 942a28e, DEC-509).
+            assert r.usb_config_descriptor_hex is None, path.name
+        elif r.release is not None:
+            assert r.usb_config_descriptor_hex, path.name
         if r.release is not None:
             assert r.size == r.release.size, path.name

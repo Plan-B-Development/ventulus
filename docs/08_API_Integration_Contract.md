@@ -1076,7 +1076,8 @@ capability `control.openfan_firmware_maintenance`, and `openfan_silent_board` wi
   record is `GET /fans/openfan/maintenance`.
 - **`openfan_silent_board`** (object, DEC-484, capability `control.openfan_firmware_silent_update`;
   omitted when there is none) is `{usb_serial, usb_port}`, identifying an OpenFAN board on USB (vendor `2e8a`,
-  product `000a`, manufacturer `Karanovic Research`, product `OpenFan`, a serial number) whose
+  product `000a`, manufacturer `Karanovic Research`, product `OpenFan`, or `OpenFan-Controller`
+  from the 2026-10-09 firmware (DEC-509), a serial number) whose
   serial device an adoption probe (at boot, a rescan, the post-boot search or the poll loop's
   reconnect search) opened without an answer to the identity handshake, and which is still the
   node that probe opened. A board no probe has opened is never silent, whatever its USB ids. It is

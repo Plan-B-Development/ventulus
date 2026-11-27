@@ -58,6 +58,8 @@ FLASH_SIZE = 4 * 1024 * 1024
 BOOT2_SIZE = 256
 
 #: The USB manufacturer and product names every OpenFAN build compiles in.
+#: ``OpenFan`` is the product up to the 2026-09-27 release and the start of
+#: ``OpenFan-Controller`` from 2026-10-09 (DEC-509), so it is found in both.
 OPENFAN_USB_NAMES = (b"OpenFan", b"Karanovic Research")
 
 #: At most this many problems are listed; the rest are counted.
@@ -130,6 +132,20 @@ KNOWN_RELEASES: tuple[KnownRelease, ...] = (
         size=79360,
         name="2026-09-27 release",
         where="OpenFAN_Firmware.uf2 on the 2026-09-27 GitHub release",
+    ),
+    # DEC-509: the first release whose board reports USB product
+    # "OpenFan-Controller", with one serial interface; two files.
+    KnownRelease(
+        sha256="55095b996569ee95822248f1c6f8805d7d13fae9afb5c383df312ca0d727f55e",
+        size=78336,
+        name="2026-10-09 release",
+        where="OpenFAN_Firmware.uf2 on the 2026-10-09 GitHub release",
+    ),
+    KnownRelease(
+        sha256="717427958de37dae11c3bceed74f50002dbff4b808fc2256a97fe8a8c468d6fd",
+        size=77824,
+        name="2026-10-09 release (no LED blink)",
+        where="OpenFAN_Firmware_no_led_blink.uf2 on the 2026-10-09 GitHub release",
     ),
 )
 

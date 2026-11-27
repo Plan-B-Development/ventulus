@@ -5,6 +5,15 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Update OpenFAN Firmware… recognises the 2026-10-09 release.** Both of its files, the usual
+  build and the one with the heartbeat LED off, are shown as that published release, and the
+  daemon can write them itself. With a daemon that has the matching fix, a board already on
+  this firmware is offered for recovery when it stops answering. The OpenFAN page explains that
+  this firmware changes the board's `/dev/serial/by-id/` name, so a pinned port needs the new
+  name after updating.
+
 ## [6.1.0] — 2026-11-10
 
 Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.6.0 is the current daemon
