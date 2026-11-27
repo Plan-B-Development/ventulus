@@ -701,8 +701,9 @@ def _classify_asus_wmi(label: str, lower_label: str) -> SensorClassification:
 
     Reference: https://docs.kernel.org/hwmon/asus_wmi_sensors.html. Its old
     "method version ≥ 2 should rectify the issue" cannot help: the driver only
-    binds on a BIOS reporting version ≥ 2. The doc queued for 7.4 says only
-    that a more recent BIOS "might help" (curator SBR-01, 2026-10-22).
+    binds on a BIOS reporting version ≥ 2. The doc in Linux 7.4 (commit
+    58d7d43e4804) says only that a more recent BIOS "might help" (curator
+    SBR-01, 2026-10-22; DRV-10, 2026-11-27).
     """
     base_notes = [
         "Some ASUS WMI implementations may stick with aggressive polling",

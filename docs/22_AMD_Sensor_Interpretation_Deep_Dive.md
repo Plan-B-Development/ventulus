@@ -170,8 +170,8 @@ files, so extra readers add no WMI calls. What to do:
 
 - Do not count on a BIOS version to fix it. The driver only loads when the BIOS
   reports WMI method version 2 or later, so that version is not the remedy; the
-  kernel doc queued for 7.4 says only that a more recent BIOS "might help"
-  ([hwmon patch, 2026-10-16](https://patch.msgid.link/20261016163509.249020-1-heyheyco@gmail.com)).
+  kernel doc in Linux 7.4 says only that a more recent BIOS "might help"
+  ([`58d7d43e4804`](https://github.com/torvalds/linux/commit/58d7d43e4804), in Linux 7.4).
 - Run an extended soak test while polling before you leave the machine unattended.
 
 Every `asus_wmi_sensors` classification carries a standing note about this.

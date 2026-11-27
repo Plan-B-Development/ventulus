@@ -36,7 +36,7 @@ class TestAsusWmiBiosAdvice:
     """`SBR-01`: `asus_wmi_sensors` refuses to bind when the BIOS reports WMI
     method version < 2 (v7.3 `asus_wmi_sensors.c`), so "a BIOS with method
     version >= 2 should rectify the issue" cannot help anyone the driver runs
-    on; the kernel doc queued for 7.4 (`58d7d43e4804`) says only that a more
+    on; the kernel doc in Linux 7.4 (`58d7d43e4804`) says only that a more
     recent BIOS "might help"."""
 
     def test_every_surface_is_reached(self):

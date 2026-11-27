@@ -658,6 +658,16 @@ CHIP_GUIDANCE_DB: list[ChipGuidance] = [
             "2 has extra curve vectors that the out-of-tree driver disables since "
             "PR #128 (2026-08-24). Writing pwmN while pwmN_enable is 2 (automatic) "
             "returns 'Device or resource busy' by design.",
+            "On Gigabyte Intel 200- to 400-series boards (e.g. B460M D3H), out-of-"
+            "tree builds before 2026-11-27 can log 'Found IT8688E chip … [MMIO "
+            "at …]' and then register no hwmon device, so no sensors or fans "
+            "appear (frankcrawford/it87 #146). PR #150 (merged 2026-11-27) fixed "
+            "the board's MMIO bridge setup: rebuild the driver and reboot. On a "
+            "test build the chip registered and read voltages; fan readings "
+            "and control were not reported, so run Test PWM Control. Do not use "
+            "'mmio=0 ignore_resource_conflict=1' "
+            "instead: it loads, but shares the chip's I/O ports with the "
+            "board's ACPI code.",
         ],
         notes=(
             "ITE IT8688E — Gigabyte X570 / B550 / TRX40 / Z390 / Z490 boards, "
@@ -934,6 +944,33 @@ CHIP_GUIDANCE_DB: list[ChipGuidance] = [
             "2026-09-05) and DEC-421 (one recovery ladder, 2026-09-24)."
         ),
     ),
+    # IT8613E: in the kernel's own it87 from 7.4 (`600a85f556b7`, merged with
+    # hwmon-for-v7.4, present at 7.4-rc4; absent at v7.3 — re-checked
+    # 2026-11-27, curator DRV-10). Kernel-aware like the IT8689E (DEC-500); the
+    # daemon's `chip_db::mainline_since` holds the same release.
+    ChipGuidance(
+        chip_prefix="it8613",
+        driver_name="it87",
+        in_mainline=False,
+        mainline_since=(7, 4),
+        driver_source="frankcrawford/it87",
+        driver_url="https://github.com/frankcrawford/it87",
+        known_issues=[
+            "The kernel's own it87 drives the IT8613E from kernel 7.4 (commit "
+            "600a85f556b7): five fan inputs and five PWM channels, with only "
+            "three temperature inputs known so far. On 7.3 or earlier it "
+            "needs the out-of-tree frankcrawford/it87 build.",
+            "sensors-detect recognises device ID 0x8613 but records its driver "
+            "as 'to-be-written', so a sensors-detect run will not give you a "
+            "usable driver name.",
+        ],
+        notes=(
+            "ITE IT8613E — mainline it87 from kernel 7.4. Which retail boards "
+            "carry this chip is not documented upstream, so treat driver "
+            "support as established and board behaviour as unverified until "
+            "you have tested your own header."
+        ),
+    ),
     # ── Out-of-tree-only ITE parts (verified 2026-08-26) ────────────────
     # Each of these appears in frankcrawford/it87's device list but is ABSENT
     # from the mainline `enum chips`, byte-verified at both the v7.2 tag and
@@ -978,24 +1015,19 @@ CHIP_GUIDANCE_DB: list[ChipGuidance] = [
                     "nothing).",
                 ),
             ),
-            (
-                "it8613",
-                "IT8613E",
-                (
-                    "Mainline support is queued: the IT8613E series is in "
-                    "hwmon-next (re-applied there 2026-09-29) and should reach "
-                    "kernel 7.4 — it is not in 7.3. sensors-detect recognises "
-                    "device ID "
-                    "0x8613 but records its driver as 'to-be-written', so a "
-                    "sensors-detect run will not give you a usable driver name.",
-                ),
-            ),
             ("it8785", "IT8785E", ()),
             ("it8736", "IT8736F", ()),
             ("it8738", "IT8738E", ()),
             ("it8655", "IT8655E", ()),
             ("it8606", "IT8606E", ()),
-            ("it8607", "IT8607E", ()),
+            (
+                "it8607",
+                "IT8607E",
+                (
+                    "Support is queued for kernel 7.5 in hwmon-next ('hwmon: (it87) "
+                    "Add support for IT8607E', 2026-11-22); it is not in 7.4.",
+                ),
+            ),
         )
     ],
     # ── Mainline ITE parts outside the "it87" prefix (curator 2026-09-24) ──
@@ -1315,7 +1347,7 @@ CHIP_GUIDANCE_DB: list[ChipGuidance] = [
             "the risk grows with polling. It advises a soak test before leaving "
             "the machine unattended. No BIOS version is a known fix: the driver "
             "only loads when the BIOS reports WMI method version 2 or later, so "
-            "that version is not the remedy, and the kernel doc queued for 7.4 "
+            "that version is not the remedy, and the kernel doc in Linux 7.4 "
             "says only that a more recent BIOS 'might help'.",
         ],
         known_issues=[
@@ -1726,9 +1758,13 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "claim on the IT8688E, IT8689E, IT8696E and IT8698E "
             "(frankcrawford/it87 issue #81 discussion), and master carries a "
             "built-in DMI ACPI-exemption table (it87_acpi_ignore) for "
-            "known-safe boards. Boards with an IT8686E, or with an IT8792E or "
-            "IT87952E second chip, can still need the parameter below (X399 "
-            "boards, it87 PRs #135 and #141; Z890 AORUS MASTER, issue #139).",
+            "known-safe boards, where the driver skips the conflict check "
+            "itself: builds from 2026-11-22 add the X399 AORUS PRO-CF, X399 "
+            "AORUS Gaming 7 and TRX40 DESIGNARE (it87 PRs #135, #141, #147), "
+            "and builds from 2026-11-27 the X570 AORUS XTREME (PR #151), so "
+            "those four need no parameter on a current build. Other boards "
+            "with an IT8686E, or with an IT8792E or IT87952E second chip, can "
+            "still need the parameter below (Z890 AORUS MASTER, issue #139).",
             _IT87_V2_RENAME_NOTE,
             "If ACPI I/O port conflicts still block the bind, prefer the "
             "driver-local 'ignore_resource_conflict=1' parameter for the "

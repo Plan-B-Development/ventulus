@@ -409,6 +409,14 @@ Do not go on to Case B for this. `options it87 mmio=off` also gets such a build 
 load, but the second chip then loses its extra headers (SYS_FAN7/8_PUMP on the Z890
 AORUS MASTER), so use it only until you can rebuild, then remove it.
 
+The same rebuild applies to an older Intel Gigabyte board (200- to 400-series, e.g.
+B460M D3H) whose log shows *Found IT8688E chip at … [MMIO at …]* and nothing more: builds
+before 2026-11-27 set up that board's bridge wrongly and register no sensors
+([it87 #146](https://github.com/frankcrawford/it87/issues/146), fixed by
+[PR #150](https://github.com/frankcrawford/it87/pull/150)). Use a build from
+2026-11-27 or later rather than `mmio=0 ignore_resource_conflict=1`, which loads but
+shares the chip's ports with the board's ACPI code.
+
 **Case B: the driver is loaded, but a chip is missing.** The secondary chip is
 blocked. Work down the recovery ladder below. It is the one upstream gives, and it
 clears the block whichever ID the blocked chip reports.

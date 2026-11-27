@@ -124,8 +124,8 @@ implement WMI badly: fans stop, fans stick at maximum, or readings freeze, more 
 the more often it is polled, with the PRIME X470-PRO "particularly bad". It names no
 safe polling rate, and no BIOS version is a known fix: the driver only loads when the
 BIOS reports WMI method version 2 or later, so that version is not the remedy, and the
-kernel doc queued for 7.4 says only that a more recent BIOS "might help"
-([hwmon patch, 2026-10-16](https://patch.msgid.link/20261016163509.249020-1-heyheyco@gmail.com)).
+kernel doc in Linux 7.4 says only that a more recent BIOS "might help"
+([`58d7d43e4804`](https://github.com/torvalds/linux/commit/58d7d43e4804), in Linux 7.4).
 Soak-test while polling before you leave the machine unattended. The [AMD Sensor Interpretation Deep Dive](22_AMD_Sensor_Interpretation_Deep_Dive.md#asus-wmi-sensors-am4-and-x399-boards)
 has the board list and what the readings mean.
 

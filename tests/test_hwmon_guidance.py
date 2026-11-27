@@ -507,14 +507,16 @@ class TestVerificationGuidance:
 
 
 class TestOutOfTreeIteChips:
-    """The eight ITE parts that mainline it87 does not carry (verified 2026-08-26).
+    """The ITE parts that mainline it87 does not carry (verified 2026-08-26; the
+    IT8613E left this list when it reached 7.4 — kernel-aware since DRV-10, see
+    ``test_driver_readiness_dec500.py``).
 
     Before this, `it8785`/`it8736`/`it8738` matched the generic ``it87`` prefix
     and were reported as mainline built-in — telling the user no DKMS driver was
     needed when one is mandatory. The other five resolved to ``None``.
     """
 
-    OUT_OF_TREE = ("it8698", "it8613", "it8785", "it8736", "it8738", "it8655", "it8606", "it8607")
+    OUT_OF_TREE = ("it8698", "it8785", "it8736", "it8738", "it8655", "it8606", "it8607")
 
     @pytest.mark.parametrize("chip", OUT_OF_TREE)
     def test_chip_is_not_reported_as_mainline(self, chip):

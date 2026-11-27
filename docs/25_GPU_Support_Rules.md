@@ -122,6 +122,18 @@ misreported as controlled, or driven when it should not be.
   named dmesg messages (`OD_FAN_CURVE_PWM_ERROR`, `OD_FAN_CURVE_TEMP_ERROR`, `OD_FAN_MIN_PWM_ERROR`,
   `OD_FAN_ZERO_RPM_STOP_TEMP_ERROR`, …): cheap, high-value diagnostic output to
   surface when a curve write is rejected.
+- **Before Linux 7.3.4, a later OD upload could undo a committed fan setting on SMU
+  13.0.0 / 13.0.7 / 14.0.2 (RX 7000 / RX 9000).** PMFW reads an OD table's feature mask
+  as the complete set of active overrides, and the driver sent only the bits being
+  changed, so a later upload (another tool's `power1_cap` write, for example) could drop
+  an earlier commit while sysfs still showed it. Fixed by "preserve committed OD
+  features" ([`9b0890e72d19`](https://github.com/torvalds/linux/commit/9b0890e72d19),
+  [`6027db7db773`](https://github.com/torvalds/linux/commit/6027db7db773)) and "restate
+  all customized OD features" ([`44d0d3031e47`](https://github.com/torvalds/linux/commit/44d0d3031e47)),
+  all three in 7.3.4 and 7.4; 6.18.64 and 6.12.118 carry only the restate commit. On an
+  older kernel, a fan curve or zero-RPM setting that sysfs reports but the fan does not
+  follow can be this, and the fix is a kernel update, not a different curve. Whether
+  the daemon's own zero-RPM-then-curve sequence was affected is not established.
 - Kernel docs warn: **do not** drive `pwm1` and `fan[1-*]_target` at the same time.
 - GPU PMFW fan writes use a **5% threshold** (not 1%) to avoid SMU firmware churn
   during gaming (DEC-070).
@@ -137,7 +149,9 @@ misreported as controlled, or driven when it should not be.
   above it ([drm/amd #5905](https://gitlab.freedesktop.org/drm/amd/-/issues/5905)). The
   threshold appears to be the OD table's zero-RPM stop temperature (setting it with
   AMD's test patch moved the stop point), which SMU 14.0.2 does not expose before
-  AMD's `fan_zero_rpm_stop_temperature` patch (`9e3854634bfa`, expected in 7.4). So
+  AMD's `fan_zero_rpm_stop_temperature` support, which is in Linux 7.3 and 6.18.59
+  ([`a2eae9f4fa1b`](https://github.com/gregkh/linux/commit/a2eae9f4fa1b); `9e3854634bfa`
+  was the patch's earlier id). So
   never read 0 RPM on an idle RDNA4 card under a curve as a failed write or a dead fan;
   RDNA4 `fan1_input` can also read 0 while the fan spins
   ([drm/amd #5514](https://gitlab.freedesktop.org/drm/amd/-/issues/5514)). The GPU fan

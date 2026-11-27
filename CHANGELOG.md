@@ -7,6 +7,27 @@ rename. Version numbers carry on from Control-OFC.
 
 ### Fixed
 
+- **The hardware guidance matches the drivers as of 2026-11-27.**
+  - **IT8613E:** the chip is in the kernel's own `it87` from Linux 7.4. On 7.4 or later
+    Ventulus no longer tells you to install the out-of-tree driver for it.
+  - **Older Gigabyte Intel boards (200- to 400-series, e.g. B460M D3H):** out-of-tree
+    `it87` builds before 2026-11-27 can find the IT8688E and show no sensors. The
+    guidance and docs now say to rebuild, not to use `mmio=0 ignore_resource_conflict=1`.
+  - **ACPI conflicts:** four Gigabyte boards no longer need `ignore_resource_conflict=1`
+    on a current `it87` build: the X399 AORUS PRO-CF, X399 AORUS Gaming 7, TRX40
+    DESIGNARE and X570 AORUS XTREME.
+  - **nct6687d:** the docs show the driver's new one-line `dmesg` summary, the `0x1ff`
+    `fan_mask` default (a tachometer-only second pump input on the MEG Z890 GODLIKE),
+    and that `fan_config` now defaults to `auto`.
+  - **AMD GPUs:** the RX 9000 zero-RPM stop temperature is in Linux 7.3, not "expected
+    in 7.4". A new note covers the kernel fix (7.3.4) for OD uploads that could undo a
+    committed fan setting on RX 7000 / RX 9000 cards.
+  - **coretemp:** from 7.3.4, 6.18.64 and 6.12.118 a reading the CPU marks invalid
+    fails instead of showing a false low temperature. The docs say how Ventulus treats
+    that failure.
+  - **Wording:** the ASUS WMI documentation change and the ARCTIC controller change are
+    described as in Linux 7.4, not queued for it. IT8686E and IT8607E are queued for 7.5.
+
 - **Update OpenFAN Firmware… recognises the 2026-10-09 release.** Both of its files, the usual
   build and the one with the heartbeat LED off, are shown as that published release, and the
   daemon can write them itself. With a daemon that has the matching fix, a board already on

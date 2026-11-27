@@ -202,7 +202,8 @@ list of chips. The kernel's `enum chips` has 22 types at 7.2 and 7.3-rc4: IT8603
 IT8620E, IT8622E, IT8628E, IT8689E (fan control from 7.1), IT8705F, IT8712F,
 IT8716F, IT8718F, IT8720F, IT8721F, IT8728F, IT8732F, IT8771E, IT8772E, IT8781F,
 IT8782F, IT8783E/F, IT8786E, IT8790E, IT8792E/IT8795E and IT87952E (6.3+). IT8613E
-is queued for 7.4. **Newer Gigabyte-era chips
+is in Linux 7.4 ([`600a85f556b7`](https://github.com/torvalds/linux/commit/600a85f556b7)),
+so on 7.3 and earlier it still needs the out-of-tree driver. **Newer Gigabyte-era chips
 (IT8625E, IT8686E, IT8688E, IT8696E, IT8698E) and the IT8665E on ASUS AM4
 300/400-series boards are NOT in mainline** and require the out-of-tree
 [frankcrawford/it87](https://github.com/frankcrawford/it87) driver. The
@@ -328,9 +329,9 @@ test while polling the sensors frequently, don't leave you computer unattended.
 Upgrading to new BIOS version with method version greater than or equal to two
 should rectify the issue."* That last sentence cannot help anyone running the
 driver: it refuses to bind when the BIOS reports a method version below two, so
-every system it loads on already meets it. The kernel doc queued for 7.4 replaces
+every system it loads on already meets it. The kernel doc in Linux 7.4 replaces
 it with *"Upgrading to a more recent BIOS version might help"*
-([hwmon patch, 2026-10-16](https://patch.msgid.link/20261016163509.249020-1-heyheyco@gmail.com)).
+([`58d7d43e4804`](https://github.com/torvalds/linux/commit/58d7d43e4804), in Linux 7.4).
 When users report stuck-fan or artificially-low fan behaviour on a supported ASUS
 WMI board, no fix is known: a newer BIOS may help, and the soak test is the
 kernel's advice.
@@ -424,6 +425,14 @@ kernel is included in the description.
 
 All readings classify as `cpu_die` at `high` confidence. The coretemp driver
 reads per-core DTS (Digital Thermal Sensor) values from Intel CPUs.
+
+From Linux 7.3.4, 6.18.64 and 6.12.118 (and 7.4), a reading the CPU marks invalid,
+which some CPUs do when the temperature is too low to measure, fails with `-ENODATA`
+("No data available") instead of being reported as a real low temperature
+([`f63aaa529cbc`](https://github.com/torvalds/linux/commit/f63aaa529cbc)). Ventulus
+treats that like any failed read: a sensor that keeps failing is listed as unavailable,
+and if no CPU temperature reads at all, the daemon's no-sensor floor applies. On an
+older kernel the same reading appears as a plausible low temperature.
 
 ### Memory temperatures (spd5118, jc42 and board DIMM channels)
 

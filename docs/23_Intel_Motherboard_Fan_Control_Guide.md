@@ -227,6 +227,20 @@ Z890 AORUS MASTER). `mmio=on` is already the default and does not help. This is 
 driver fault, not the bridge latch above. On a current build, the remedy and BIOS
 rules are as for Z690/Z790.
 
+### Older Gigabyte Intel boards (200- to 400-series)
+
+Many of these boards (Z390, Z490, B460) carry an **IT8688E**. Out-of-tree `frankcrawford/it87` builds before 2026-11-27 set up the MMIO
+bridge on some of them wrongly: on a B460M D3H (IT8688E revision 1, SIV `60040607`) the
+driver logged *Found IT8688E chip at 0xa40 [MMIO at 0x00000000fc000000]* and registered
+no hwmon device, so no sensors or fans appeared
+([#146](https://github.com/frankcrawford/it87/issues/146)).
+[PR #150](https://github.com/frankcrawford/it87/pull/150) fixed the bridge code on
+2026-11-27: rebuild the driver and reboot. On a test build the chip registered and
+read (the tester's log shows its voltages); fan readings and whether writes reach the
+headers were not reported, so run **Test PWM Control** before relying on it. The reporter's workaround,
+`mmio=0 ignore_resource_conflict=1`, loads the driver through the chip's I/O ports,
+which the board's ACPI code also uses: do not use it as the fix.
+
 ## ASRock (Z690 / Z790 / Z890 / B860 / H810)
 
 ASRock's Intel boards mix chips, per the block diagrams in ASRock's manuals:

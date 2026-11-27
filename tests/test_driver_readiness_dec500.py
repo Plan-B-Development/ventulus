@@ -180,6 +180,19 @@ def test_an_it8689_is_mainline_from_7_1(release, mainline):
     assert want in format_driver_status("it8689", False, release)
 
 
+@pytest.mark.parametrize(
+    ("release", "mainline"),
+    [("7.4.0-rc4", True), ("7.4.1-arch1-1", True), ("7.3.9", False), ("6.18.64", False)],
+)
+def test_an_it8613_is_mainline_from_7_4(release, mainline):
+    # DRV-10: IT8613E reached the kernel's own it87 in 7.4 (600a85f556b7); the
+    # daemon's chip_db::mainline_since says the same.
+    assert chip_in_mainline("it8613", release) is mainline
+    want = "try: sudo modprobe it87" if mainline else "install"
+    assert want in format_driver_status("it8613", False, release)
+    assert chip_in_mainline("it8613", None) is False
+
+
 def test_an_unknown_kernel_keeps_the_out_of_tree_answer_and_other_chips_never_move():
     assert chip_in_mainline("it8689", None) is False
     for release in (None, "6.12.0", "7.1.0", "9.9.9"):

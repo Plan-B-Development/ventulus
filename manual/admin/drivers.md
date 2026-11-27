@@ -78,10 +78,14 @@ If a Super-I/O module fails to bind with `ACPI resource
 conflict` or *Device or resource busy* in the kernel log, update the driver first:
 current builds of the out-of-tree it87 driver avoid the conflict through MMIO on IT8688E,
 IT8689E, IT8696E and IT8698E chips. Boards with an IT8686E, or with an IT8792E or
-IT87952E second chip, can still need the option below (it87 PRs
-[#135](https://github.com/frankcrawford/it87/pull/135) and
-[#141](https://github.com/frankcrawford/it87/pull/141), X399 boards; issue
-[#139](https://github.com/frankcrawford/it87/issues/139), Z890). For `it87`,
+IT87952E second chip, can still need the option below (issue
+[#139](https://github.com/frankcrawford/it87/issues/139), Z890). Builds from 2026-11-22
+skip the check themselves on the X399 AORUS PRO-CF, X399 AORUS Gaming 7 and TRX40
+DESIGNARE (it87 PRs [#135](https://github.com/frankcrawford/it87/pull/135),
+[#141](https://github.com/frankcrawford/it87/pull/141),
+[#147](https://github.com/frankcrawford/it87/pull/147)), and builds from 2026-11-27 on
+the X570 AORUS XTREME ([#151](https://github.com/frankcrawford/it87/pull/151)), so those
+boards need no option on a current build. For `it87`,
 prefer the driver-local `options it87 ignore_resource_conflict=1` in
 `/etc/modprobe.d/it87.conf`; the it87 documentation notes that the system-wide
 `acpi_enforce_resources=lax` can cause boot failures on some systems. The Nuvoton
