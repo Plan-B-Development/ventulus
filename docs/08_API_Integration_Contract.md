@@ -1303,7 +1303,8 @@ Use to discover:
   `HwmonHeader.pwm_mode`, daemon `responses.rs`
   `PwmHeaderEntry.pwm_mode`).
 - `is_aio` (boolean, DEC-156): `true` when the header belongs to a
-  liquid cooler (NZXT Kraken / Aquacomputer). Daemon-authoritative hint so the GUI can
+  liquid cooler (NZXT Kraken / Aquacomputer / ASUS ROG Ryujin, the last from the daemon
+  after 5.6.0, DEC-511). Daemon-authoritative hint so the GUI can
   cluster and floor pumps without re-deriving hardware knowledge; per-driver pump
   writability still rides `is_writable`.
   **Chip-level.** It answers "is this hwmon *device* a liquid cooler?", which is the wrong
@@ -4024,7 +4025,7 @@ The trust extends to the API, not to the daemon's safety (DEC-504). A local user
   (DEC-407, capability `control.stall_probe`), which is opt-in per header, refuses every
   pump-protected, `cpu_fan` and `unknown`-role header, re-checks that before every write and on
   every sample, and ends every abort and cancel with a 100 % kick, except while shutting down
-- On daemon shutdown each header the daemon took gets back what it had before (its recorded `pwm_enable`, or its duty if it was already manual), never a hardcoded `2` (DEC-382). An NZXT Kraken gets fixed 100 %, because its driver has no way back to the device's own behaviour
+- On daemon shutdown each header the daemon took gets back what it had before (its recorded `pwm_enable`, or its duty if it was already manual), never a hardcoded `2` (DEC-382). An NZXT Kraken gets fixed 100 %, because its driver has no way back to the device's own behaviour. An ASUS ROG Ryujin III pump with no `pwm1_enable` (kernels before 7.5) has no mode switch: it is left at its exit duty, on USB control, until the cooler loses power (DEC-511)
 
 ### AMD GPU (PMFW)
 - 0–100% accepted, no lease required

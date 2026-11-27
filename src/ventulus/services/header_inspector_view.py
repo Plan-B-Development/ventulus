@@ -43,6 +43,7 @@ from ..knowledge.hwmon_label_resolver import (
     LABEL_SOURCE_SENSORS_CONF,
     is_placeholder_hwmon_label,
 )
+from .cooler_handback import ryujin_devices_without_pump_hand_back, ryujin_handback_note
 from .daemon_features import daemon_supports
 from .fan_mode import PWM_ENABLE_MANUAL, pwm_enable_label
 from .pump_protection import header_effective_floor_pct, header_is_pump_protected
@@ -226,6 +227,9 @@ class HeaderInspectorView:
     #: DEC-500: where the shown name came from, when the card should say so —
     #: a board-catalogue name, which is not verified on this board. "" otherwise.
     name_provenance: str = ""
+    #: DEC-511 (`DRV-d`): an ASUS ROG Ryujin III whose kernel cannot give the
+    #: pump back to its motherboard header, or "".
+    handback_note: str = ""
 
 
 def control_ownership(reading: FanReading | None) -> str:
@@ -306,6 +310,7 @@ def build_header_inspector_view(
     name_source: str = "",
     board_siv: str = "",
     board_listed: bool | None = None,
+    handback_note: str = "",
 ) -> HeaderInspectorView:
     """Build the render-ready inspection of one PWM header.
 
@@ -319,6 +324,8 @@ def build_header_inspector_view(
     ``name_source`` is where ``display_name`` came from (``NAME_SOURCE_ALIAS`` or
     ``AppState.header_name_source``); ``board_siv`` and ``board_listed`` are
     ``AppState.board_layout``'s, for a board-catalogue name's provenance (DEC-500).
+    ``handback_note`` is :func:`cooler_handback.ryujin_handback_note`'s, which
+    needs the other headers and so is computed by the caller (DEC-511).
     """
     # Local import: `header_role_view` imports this module's label helpers.
     from .header_role_view import nct6687_label_note, role_editable
@@ -530,6 +537,7 @@ def build_header_inspector_view(
         # Only a catalogue name says where it came from on the card: every other
         # source is the driver's, the user's or a checked table's.
         name_provenance=provenance if name_source == LABEL_SOURCE_BOARD_CATALOGUE else "",
+        handback_note=handback_note,
     )
 
 
@@ -621,6 +629,9 @@ def build_header_inspector_views(
     looking for; the rest keep the daemon's ordering so the list is stable.
     """
     by_id = {r.id: r for r in (readings or [])}
+    # DEC-511: whether a Ryujin III can hand its pump back depends on the
+    # device's other headers, so it is decided here, over all of them.
+    no_hand_back = ryujin_devices_without_pump_hand_back(headers)
     names = display_names or {}
     reverts = enable_revert_counts or {}
     paths = control_paths or {}
@@ -638,6 +649,7 @@ def build_header_inspector_views(
             name_source=sources.get(h.id, ""),
             board_siv=board_siv,
             board_listed=board_listed,
+            handback_note=ryujin_handback_note(h, no_hand_back),
         )
         for h in headers
     ]

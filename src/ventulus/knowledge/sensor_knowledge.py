@@ -89,7 +89,11 @@ _ASUS_CPUTIN_BOGUS_CHIPS = {
 _KRAKEN_COOLANT_CHIPS = frozenset(
     {"x53", "z53", "kraken2023", "kraken2023elite", "kraken2024elite", "kraken2"}
 )
-_LIQUID_COOLER_CHIPS = _KRAKEN_COOLANT_CHIPS | frozenset({"d5next", "highflownext", "leakshield"})
+# `rog_ryujin` (ASUS ROG Ryujin II/III) joined with DEC-511 (`DRV-d`); its coolant
+# channel is labelled, so it is not in the coolant-by-chip set.
+_LIQUID_COOLER_CHIPS = _KRAKEN_COOLANT_CHIPS | frozenset(
+    {"d5next", "highflownext", "leakshield", "rog_ryujin"}
+)
 _COOLANT_LABEL_HINTS = ("coolant", "water", "liquid")
 
 
@@ -220,8 +224,8 @@ def trusted_crit_c(sensor) -> float | None:
 
 
 def is_liquid_cooler_chip(chip_name: str) -> bool:
-    """True when ``chip_name`` is a known hwmon liquid cooler (NZXT Kraken or
-    Aquacomputer). Mirrors the daemon's ``hwmon::aio::is_liquid_cooler_chip``."""
+    """True when ``chip_name`` is a known hwmon liquid cooler (NZXT Kraken,
+    Aquacomputer or ASUS ROG Ryujin). Mirrors the daemon's ``hwmon::aio::is_liquid_cooler_chip``."""
     return chip_name.lower() in _LIQUID_COOLER_CHIPS
 
 

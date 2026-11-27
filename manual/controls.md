@@ -92,7 +92,7 @@ Each fan role appears as a card:
 
 ### If your AIO is plugged into the motherboard
 
-A USB cooler (NZXT Kraken, Aquacomputer) identifies itself, so its pump is found automatically. A pump plugged into an **AIO_PUMP** or **CPU_OPT** header on the motherboard cannot be: it looks exactly like any other fan to the system, and on many boards the chip publishes no channel names at all, so every header reads as "unknown".
+A USB cooler (NZXT Kraken, Aquacomputer, ASUS ROG Ryujin) identifies itself, so its pump is found automatically. A pump plugged into an **AIO_PUMP** or **CPU_OPT** header on the motherboard cannot be: it looks exactly like any other fan to the system, and on many boards the chip publishes no channel names at all, so every header reads as "unknown".
 
 So Configure AIO **asks**. Its first step lists your controllable headers and you pick the one the pump is on. If you are not sure, use the **Fan Wizard** first to identify each header, then come back.
 

@@ -25,6 +25,7 @@ exposes.
 | **NZXT Kraken X42/X52/X62/X72** (`nzxt-kraken2`) | Monitor only: the driver cannot set its speeds |
 | **Aquacomputer D5 Next** (`aquacomputer_d5next`) | Pump and fan controllable, coolant temperature read |
 | **Aquacomputer High Flow Next and Leakshield** | Coolant temperature read; they drive no fan |
+| **ASUS ROG Ryujin II and III** (`asus_rog_ryujin`; the III needs kernel 7.3 or newer, the III 360 kernel 7.4) | Pump and fans controllable, coolant temperature read. On a Ryujin III before Linux 7.5, once Ventulus sets the pump's speed it cannot give the pump back to its motherboard header (see [Profiles and Curves](profiles-and-curves.md#the-daemon-drives-the-fans)) |
 | **Fan controllers:** Corsair Commander Pro, NZXT Smart Device V2 / RGB & Fan Controller, Aquacomputer Octo, Quadro and Aquaero | Fan channels controllable |
 | **Any AIO whose pump plugs into a motherboard header** | Controlled as a motherboard header; tell **Configure AIO** which header is the pump so it gets its protection (see [Controls](controls.md#if-your-aio-is-plugged-into-the-motherboard)) |
 

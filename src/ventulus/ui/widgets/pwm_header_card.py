@@ -129,6 +129,15 @@ class PwmHeaderCard(ContentSizedCard):
         self._provenance_lbl.setVisible(False)
         root.addWidget(self._provenance_lbl)
 
+        # DEC-511 (`DRV-d`): a Ryujin III pump this kernel cannot give back to
+        # its motherboard header. Hidden otherwise.
+        self._handback_lbl = QLabel("", self)
+        self._handback_lbl.setObjectName(f"HeaderCard_Label_handback_{slug}")
+        self._handback_lbl.setProperty("class", "CardMeta")
+        self._handback_lbl.setWordWrap(True)
+        self._handback_lbl.setVisible(False)
+        root.addWidget(self._handback_lbl)
+
         # `ROLE-d`: what the last "Set role…" on this card did, beside the pill
         # it changed. Owned by the page (one message at a time), never by the
         # view-model, so the 1 Hz `set_view` does not wipe it.
@@ -267,6 +276,8 @@ class PwmHeaderCard(ContentSizedCard):
         self._caveat_lbl.setVisible(bool(view.label_caveat))
         self._provenance_lbl.setText(view.name_provenance)
         self._provenance_lbl.setVisible(bool(view.name_provenance))
+        self._handback_lbl.setText(view.handback_note)
+        self._handback_lbl.setVisible(bool(view.handback_note))
         self._set_muted(view.no_fan)
 
         self._live_state = _fill_grid(

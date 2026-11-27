@@ -232,7 +232,12 @@ speed or the daemon's *exit minimum* (50 % unless you changed it in **Settings**
 is higher, and at full speed if the daemon had lost track of their speed; after a crash they
 keep their last speed until the daemon is back. An NZXT Kraken runs at
 100 % once the daemon stops, because the driver has no way to return the
-cooler to its own behaviour. On a Dell machine whose fans share one BIOS switch, the BIOS
+cooler to its own behaviour. An ASUS ROG Ryujin III's pump follows its motherboard
+header until Ventulus sets its speed, and then the cooler's own USB control. Only
+Linux 7.5's driver can switch it back, so on an older kernel the pump stays at its
+last speed or the exit minimum, whichever is higher, until the cooler loses power
+(switching the power supply off resets it; a reboot may not). The pump's card on
+the **Hardware** page says so. From 7.5 the daemon gives the pump back to its header. On a Dell machine whose fans share one BIOS switch, the BIOS
 takes every fan back.
 
 **After sleep and resume**, the firmware often takes the motherboard headers back while the

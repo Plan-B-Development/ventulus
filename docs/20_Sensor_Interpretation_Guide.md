@@ -271,8 +271,9 @@ through an ACPI mutex, and its `mutex_path` parameter (with a `:GLOBAL_LOCK` mod
 exists because ASUS may move that mutex in a BIOS update.
 
 Beyond the ASUS EC, dedicated **hwmon liquid coolers** are classified by chip name + label:
-NZXT Kraken (`x53`/`z53`/`kraken2023`/`kraken2023elite`/`kraken2024elite`/`kraken2`) and Aquacomputer
-(`d5next`/`highflownext`/`leakshield`) coolant channels map to `coolant` (high confidence), and any
+NZXT Kraken (`x53`/`z53`/`kraken2023`/`kraken2023elite`/`kraken2024elite`/`kraken2`), Aquacomputer
+(`d5next`/`highflownext`/`leakshield`) and ASUS ROG Ryujin (`rog_ryujin`, by its "Coolant temp"
+label) coolant channels map to `coolant` (high confidence), and any
 `coolant`/`water`/`liquid` label maps to `coolant` on any chip (medium). The Kraken 2024 Elite
 (`kraken2024elite`) needs kernel 7.3 or later. The daemon reports these as the
 `coolant_temp` sensor kind.

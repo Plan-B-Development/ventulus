@@ -7,6 +7,15 @@ rename. Version numbers carry on from Control-OFC.
 
 ### Fixed
 
+- **The Hardware page warns when an ASUS ROG Ryujin III's pump cannot be given back.**
+  Setting the Ryujin III pump's speed moves it from its motherboard header to the
+  cooler's USB control, and before Linux 7.5 nothing can move it back. Its card on the
+  Hardware page now says so, and that the pump keeps the speed Ventulus left it at until
+  the cooler loses power. On kernels before 7.3.5, setting the internal fan did the same,
+  so that card says so too. The Ryujin II and III also count as liquid coolers now,
+  so their fan channels get the 30 % pump/CPU floor. The hardware docs and the manual
+  describe the cooler.
+
 - **The docs say how Ventulus treats MSI fan headers on the kernel's own `nct6683`
   driver.** From Linux 7.5 that driver can control the NCT6687D-R's headers. With the
   matching daemon, the pump header is protected and the CPU fan header floored, as the
