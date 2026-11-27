@@ -642,15 +642,25 @@ carries which header is per board: see the per-generation tables above.
 **An NCT6686D with no driver bound is pointed at the in-kernel `nct6683`**, by the
 daemon's load recommendation and by the GUI's chip guidance alike. That gets you
 monitoring without an out-of-tree module; for fan control, pick one of the drivers
-below for your board. In-kernel PWM writes on ASRock boards await upstream work: Johan
-Dahlin's series
-["hwmon: (nct6683) Fan control for ASRock B850 Steel Legend WiFi"](https://ratatoskr.run/lkml/2026/08/17457921/t)
-(posted 2026-08-25: write retries, `pwmN_enable`, restore on unload, and write
-enable for that one board) drew change requests from the hwmon maintainer
-(2026-08-28 and 2026-09-17) and is not merged (checked 2026-10-15). Even once merged
-it enables writes per board, not for every NCT6686D. A similar series for MSI's
-NCT6687D-R boards (Hamza Mahfooz, 2026-10-04) is not merged either; until one lands,
-the in-kernel `nct6683` is read-only on every released kernel.
+below for your board. In-kernel PWM writes are queued for **Linux 7.5** in
+[hwmon-next](https://git.kernel.org/pub/scm/linux/kernel/git/groeck/linux-staging.git/log/?h=hwmon-next)
+(re-read 2026-11-27): "hwmon: (nct6683) Enable fan control on ASRock B850 Steel Legend
+WiFi" and "… on ASRock BC-250" (Johan Dahlin's series, first
+[posted 2026-08-25](https://ratatoskr.run/lkml/2026/08/17457921/t)), and "hwmon: (nct6683)
+Add fan control support for MSI boards with NCT6687D-R" (customer ID `0x20d`). They add
+`pwmN_enable` (1 manual, 2 automatic), restore automatic control when the driver is
+removed and manual control after resume, and enable writes per board or customer ID, not
+for every NCT6686D. Until 7.5 is released, the in-kernel `nct6683` is read-only on every
+released kernel.
+
+**What Ventulus does with those headers.** The in-kernel driver publishes no fan or pwm
+labels. On an MSI NCT6687D board (the device is named `nct6687`), the kernel documents
+that "pwm1 and pwm2 control the CPU and pump fan headers", so Ventulus classifies pwm1
+as the CPU fan and pwm2 as the pump: the pump is never stopped and both get the CPU/pump
+floor. The system channels (pwm11 to pwm16) stay unclassified, because MSI boards also
+have PUMP_SYS headers and the kernel does not say which channel is which. On the ASRock
+B850 Steel Legend WiFi (`nct6686`) the kernel names no roles at all. On both, **assign
+the pump role yourself** to any other header that carries a pump.
 
 **Alternative drivers for ASRock NCT668x boards:**
 

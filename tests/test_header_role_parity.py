@@ -133,7 +133,20 @@ def test_header_inference_matches_the_oracle_without_the_daemon_role(case):
         board_label=case.get("board_label", ""),
         stop_permitted=None,
     )
-    assert header_infers_pump(header, _caps()) == case["pump_protected"], case["name"]
+    # DEC-510: a case only a daemon that publishes `stop_permitted` infers is
+    # one this fallback must NOT infer — it runs only for older daemons, which
+    # do not apply it, and claiming their protection would be the unsafe lie.
+    want = case["pump_protected"] if case.get("reconstructed", True) else False
+    assert header_infers_pump(header, _caps()) == want, case["name"]
+
+
+def test_an_unreconstructed_case_is_one_the_daemon_protects():
+    """The ``reconstructed: false`` marker only ever excuses a protected case:
+    used on an unprotected one it would hide nothing, so it is a mistake."""
+    marked = [c for c in _CASES if not c.get("reconstructed", True)]
+    assert marked, "precondition: the oracle carries a DEC-510 case"
+    for case in marked:
+        assert case["pump_protected"] and case["role"] == "pump", case["name"]
 
 
 @pytest.mark.parametrize("case", _CASES, ids=[c["name"] for c in _CASES])

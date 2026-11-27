@@ -1439,7 +1439,15 @@ Use to discover:
 
 - `role_source` (string, DEC-311): how `role` was established, one of
   `"none"` | `"label"` | `"chip_mapping"` | `"board_catalogue"` (DEC-500, daemon ≥ 5.3.0) |
-  `"user_assigned"`. Lets a client distinguish a confident classification from a header worth
+  `"user_assigned"`. `"chip_mapping"` is the chip plus the channel index: a liquid cooler's
+  channel 1 is its pump and the rest radiator fans; and, from the daemon after 5.6.0
+  (DEC-510), an `nct6687` header with no label file and no catalogue name follows the
+  kernel's documented layout: `pwm1` is `cpu_fan` and `pwm2` is `pump`. The pump is
+  pump-protected everywhere (`stop_permitted: false`, the pump floor in
+  `effective_min_pwm_pct`). The CPU fan is stoppable, and the engine applies the 30 % CPU
+  floor to a profile member on it, as for a labelled `CPU_FAN`; that profile-role floor is
+  not what `effective_min_pwm_pct` reports. No capability flag: the fields are ones a
+  client already reads. Lets a client distinguish a confident classification from a header worth
   asking the user about; render a token you do not know. Note that on boards whose
   Super-I/O publishes no `pwmN_label`/`fanN_label` files (common; measured on `it8696`, which
   exposes five channels and zero label files), *every* header comes back

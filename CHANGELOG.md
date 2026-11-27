@@ -7,6 +7,13 @@ rename. Version numbers carry on from Control-OFC.
 
 ### Fixed
 
+- **The docs say how Ventulus treats MSI fan headers on the kernel's own `nct6683`
+  driver.** From Linux 7.5 that driver can control the NCT6687D-R's headers. With the
+  matching daemon, the pump header is protected and the CPU fan header floored, as the
+  kernel documents them. The Hardware Compatibility page now says that the in-kernel
+  fan-control series for MSI and ASRock boards are queued for 7.5, instead of "not
+  merged".
+
 - **The hardware guidance matches the drivers as of 2026-11-27.**
   - **IT8613E:** the chip is in the kernel's own `it87` from Linux 7.4. On 7.4 or later
     Ventulus no longer tells you to install the out-of-tree driver for it.
