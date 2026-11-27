@@ -536,7 +536,11 @@ written, rather than a single PWM value, before a system fan follows. The
 alternative to `fan_config`. It affects system fans only; CPU and pump fans use
 standard PWM writes. Before entering manual control the driver snapshots all 7
 original curve points and restores them when automatic mode is written, when the
-module is unloaded, or when the optional fan-control watchdog expires. Current
+module is unloaded, or when the optional fan-control watchdog expires. That
+watchdog (`fan_control_watchdog`, on every board from `c779787`, 2026-11-04) is a
+lease the daemon keeps renewed while it holds a header on the chip; if the daemon
+stops renewing it, the driver gives the headers back by
+itself after 60 s (see the daemon guide's hand-back rules). Current
 builds return `EIO` when a write does not stick, on some boards (e.g. PRO B850M-P
 WIFI) even for CPU_FAN, until brute force is enabled.
 
