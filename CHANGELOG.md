@@ -5,6 +5,11 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+## [6.2.0] — 2026-11-30
+
+Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.7.0 is the current daemon
+release, and its OpenFAN fix is what lets a board on the 2026-10-09 firmware be offered for recovery.
+
 ### Fixed
 
 - **The Hardware page warns when an ASUS ROG Ryujin III's pump cannot be given back.**
