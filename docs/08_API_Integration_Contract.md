@@ -1604,6 +1604,25 @@ driver which is not the one loaded gets a `risk_notes` entry naming the refusal 
 MOK enrolment, and the `superio_driver_unloaded` readiness item's `detail` gains a
 sentence saying so.
 
+#### Management controller (DEC-513)
+
+`bmc` (object, daemon > 5.7.0, **omitted** when nothing points at a BMC, and on older
+daemons) is evidence that a management controller is present. It never says which fans the
+BMC runs. Read per request from sysfs; the daemon opens no `/dev/ipmi*`, sends no command,
+and no control decision reads it.
+
+```json
+"bmc": { "ipmi_interfaces": ["ipmi0"], "aspeed_pci_ids": ["1a03:1150", "1a03:2000"] }
+```
+
+- `ipmi_interfaces: list[str]`: the `ipmiN` entries of `/sys/class/ipmi`. Empty where the IPMI
+  modules are not loaded, which does not mean there is no BMC.
+- `aspeed_pci_ids: list[str]`: `vendor:device` of each distinct ASPEED PCI function
+  (vendor `1a03`), which most BMCs are built on.
+
+At least one list is non-empty when the object is present. The advice is in the readiness
+items `bmc_present` and `bmc_may_own_fans` (`GET /inventory/readiness`), not here.
+
 **No flag marks the DEC-405 change.** DEC-405 corrected what a sweep's `settled_ms`/`stability`
 and discovery's noise floor *mean* without adding a capability flag, so a client that relies
 on the corrected meaning compares `daemon_version`. In the GUI that is the one version
@@ -2447,12 +2466,13 @@ calls it.
   to the most severe item's severity.
 - `items: list[ReadinessItem]`, where each item is:
   - `code: str`: a **stable machine key** the GUI keys knowledge-base entries and
-    acknowledgement state off. The daemon emits fifteen: `cpu_sensor_missing`,
+    acknowledgement state off. The daemon emits sixteen: `cpu_sensor_missing`,
     `cpu_sensor_present`, `cpu_default_low_confidence`, `selected_cpu_sensor_missing`,
     `selected_mb_sensor_missing`, `no_pwm_controls`, `pwm_controls_present`,
     `pwm_read_only`, `pwm_control_unverified`, `pwm_control_failed` (DEC-456),
     `monitor_only_fans_present`,
-    `sensors_unavailable`, `unknown_sensors_present`, and, when a Super-I/O chip is
+    `sensors_unavailable`, `unknown_sensors_present`, `bmc_present`, `bmc_may_own_fans`
+    (DEC-513), and, when a Super-I/O chip is
     detected but its driver is not bound, `superio_driver_unloaded` (DEC-202). Daemons
     up to 5.3.0 could also emit `superio_acpi_conflict`, retired with
     `acpi_conflicts` (SBR-07). Render a code you do not recognise. **`superio_driver_unloaded` covers two
@@ -2465,7 +2485,9 @@ calls it.
     when an unbound chip's module is `nct6775` or `w83627ehf`, the daemon adds to
     `detail` that the package's Super-I/O guard declines those two
     modules on Gigabyte boards, so a `modprobe` there loads nothing. This is text
-    only; no field changes.
+    only; no field changes. On an ASUS board whose `nct6775` support this kernel lacks
+    (DEC-513, below) the kernel release takes the place of that sentence and of the
+    load advice, in this item and in the `recommended_action` of `no_pwm_controls`.
     **The two PWM-verification codes count against the per-header records (DEC-456,
     daemon ≥ 3.2.0):** `pwm_control_unverified` (`info`) says how many writable headers
     have no verdict yet ("2 of 5 …"), `pwm_control_failed` (`warning`, never
@@ -2473,6 +2495,12 @@ calls it.
     header is verified. An older daemon emits `pwm_control_unverified` whenever any header
     is writable, whatever has been tested. The assessment is cached for 3 s, so a verdict
     reaches these items within that window.
+    **At most one of the two BMC codes appears, and only with a BMC (DEC-513, daemon >
+    5.7.0):** `bmc_present` (`info`), or `bmc_may_own_fans` (`warning`) in its place when a
+    Super-I/O chip with a writable header has at least one `fanN_input`, and every one is
+    readable and at 0. Neither
+    sets `blocks_control`: the daemon keeps driving the headers, because a BMC can sit
+    beside headers Linux does control.
   - `severity: str`: `ok | info | warning | critical`.
   - `component: str`: `cpu | pwm | hwmon | sensor`.
   - `summary`, `detail`, `recommended_action: str`.
@@ -2538,6 +2566,13 @@ Fields (`responses.rs::SuperIoResponse`; additive fields use
   out-of-tree driver that is not the one loaded, `risk_notes` carries the signing
   note. A chip found by the active port probe gets the same notes. All of it is
   prose for display.
+  Since DEC-513 (daemon > 5.7.0) `dmi_board_table` evidence also comes from a second
+  table, of ASUS workstation boards that `nct6775` reaches only from the kernel release
+  that lists them (`hwmon::asus_access`). While no `nct6775` chip is bound, such a board's
+  chip is reported, and on a kernel older than its release the `load_hint` names the
+  release instead of a load command. Where the kernel version could not be read, that text
+  is conditional ("if this kernel is older") and the ordinary hint follows it after
+  "Otherwise:". Where the chip is not documented, the same text is in `notes`. The table does not feed `expected_chips`.
 - `acpi_conflict_drivers: list[str]`: **never sent by daemons after 5.3.0** (SBR-07).
   Older daemons derived it from the same `/proc/ioports` match as
   `acpi_conflicts` (§ GET /diagnostics/hardware), which cannot see an ACPI

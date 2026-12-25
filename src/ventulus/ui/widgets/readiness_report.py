@@ -962,6 +962,25 @@ def module_signing_line(diag: HardwareDiagnosticsResult) -> str | None:
     return f"{' · '.join(facts)}. {verdict}" if facts else verdict
 
 
+def bmc_line(diag: HardwareDiagnosticsResult) -> str | None:
+    """One line on a management controller found in this machine (DEC-513), or
+    ``None`` when none was (an older daemon included). Whether it runs the fans
+    is the Hardware page's readiness item, not this line's claim.
+    """
+    bmc = getattr(diag, "bmc", None)
+    if bmc is None:
+        return None
+    found: list[str] = []
+    if bmc.ipmi_interfaces:
+        found.append(f"IPMI interface {', '.join(bmc.ipmi_interfaces)}")
+    if bmc.aspeed_pci_ids:
+        found.append(f"ASPEED PCI device {', '.join(bmc.aspeed_pci_ids)}")
+    return (
+        f"Found: {' · '.join(found)}. It may run some or all of the fans; Ventulus cannot "
+        "see or control fans through it."
+    )
+
+
 def severity_hex(css_class: str, t) -> str:
     """Resolve a severity chip class to its themed hex colour (DEC-158).
 
@@ -1133,6 +1152,11 @@ def build_readiness_report_html(
     if signing:
         out.append(h("Module signing"))
         out.append(f"<div>{escape(signing)}</div>")
+
+    bmc = bmc_line(diag)
+    if bmc:
+        out.append(h("Management controller (BMC)"))
+        out.append(f"<div>{escape(bmc)}</div>")
 
     # Thermal + GPU
     thermal = thermal_line(diag.thermal_safety, live_thermal_state)

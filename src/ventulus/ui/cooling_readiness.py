@@ -78,6 +78,8 @@ _DOC: dict[str, tuple[str, str]] = {
     "pwm_control_failed": _doc(
         "pwm-control-failed-verification", "PWM control failed verification"
     ),
+    "bmc_present": _doc("management-controller-bmc", "Management controller (BMC)"),
+    "bmc_may_own_fans": _doc("management-controller-bmc", "Management controller (BMC)"),
     "superio_driver_unloaded": _doc(
         "loading-an-in-kernel-super-io-driver", "Loading a Super-I/O driver"
     ),
@@ -101,7 +103,13 @@ def _action_for(code: str) -> ActionSpec:
         return ActionSpec(ACTION_DEEP_LINK, "Pick a CPU sensor", "preferred_cpu")
     if code == "selected_mb_sensor_missing":
         return ActionSpec(ACTION_DEEP_LINK, "Pick a motherboard sensor", "preferred_mb")
-    if code in ("pwm_control_unverified", "pwm_control_failed"):
+    if code in (
+        "pwm_control_unverified",
+        "pwm_control_failed",
+        # DEC-513: only a test on this machine shows whether a header is the BMC's.
+        "bmc_present",
+        "bmc_may_own_fans",
+    ):
         # DEC-456: a failed header is re-tested the same way an untested one is
         # tested — the daemon keeps only the latest verdict, so a pass replaces it.
         return ActionSpec(ACTION_TAB_SWITCH, "Test PWM control", "pwm_verify")
@@ -137,6 +145,8 @@ _GROUP: dict[str, str] = {
     "pwm_control_unverified": GROUP_FANS,
     "pwm_control_failed": GROUP_FANS,
     "monitor_only_fans_present": GROUP_FANS,
+    "bmc_present": GROUP_FANS,
+    "bmc_may_own_fans": GROUP_FANS,
     "superio_driver_unloaded": GROUP_SUPERIO,
     "superio_acpi_conflict": GROUP_SUPERIO,
     "sensors_unavailable": GROUP_SENSORS,

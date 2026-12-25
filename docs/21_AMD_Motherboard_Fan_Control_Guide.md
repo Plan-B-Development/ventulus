@@ -78,6 +78,10 @@ kernel documentation lists many boards by name.
 No ASUS board is known to use the out-of-tree `nct6687d`: ASUS owners who tried it
 report "No such device" ([nct6687d #104](https://github.com/Fred78290/nct6687d/issues/104)).
 
+- **Workstation boards** (Pro WS WRX90E-SAGE SE, 665-ACE, TRX50-SAGE, WRX80E-SAGE): what
+  each needs, and which have their fans on a management controller instead, is in
+  [Workstation and server boards](19_Hardware_Compatibility.md#workstation-and-server-boards).
+
 ### Sensor drivers are not the control path
 
 ASUS boards often expose two driver paths:
@@ -132,7 +136,7 @@ has the board list and what the readings mean.
 ### ACPI conflicts and BIOS settings
 
 ASUS boards with Nuvoton chips may have ACPI OpRegion conflicts on I/O ports
-0x0290–0x0299, which the daemon's diagnostics detect. From Linux 5.16 `nct6775` reads
+0x0290–0x0299 (check the kernel log: Ventulus cannot detect them). From Linux 5.16 `nct6775` reads
 supported ASUS boards through an ASUS WMI access path (`access_asuswmi`) that sidesteps
 the conflict; otherwise the only kernel-side remedy is `acpi_enforce_resources=lax`.
 The [Hardware Compatibility Guide](19_Hardware_Compatibility.md#acpi-resource-conflicts)

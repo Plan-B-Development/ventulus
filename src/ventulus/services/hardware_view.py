@@ -456,7 +456,7 @@ def build_superio_panel(report: SuperIoReport) -> SuperIoPanelVM:
         )
     unbound = [c for c in chips if c.recommendation is not None]
     summary_text = (
-        f"{len(unbound)} of {len(chips)} Super-I/O chip(s) need a driver loaded"
+        f"{len(unbound)} of {len(chips)} Super-I/O chip(s) have no driver bound"
         if unbound
         else f"All {len(chips)} detected Super-I/O chip(s) have a driver bound"
     )

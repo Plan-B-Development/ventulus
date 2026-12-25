@@ -17,6 +17,10 @@ these is a fault to report unless the page it links to says otherwise.
   AMD RX 6000 or older can be tested and reset but no profile drives it, and an
   RX 7000 or 9000 needs a kernel parameter first
   ([Driver Setup § AMD GPU](../driver-setup.md#amd-gpu-fan-control-prerequisite-rdna3)).
+- **Fans run by a management controller (BMC),** as on most server boards and some
+  workstation boards, and any fan plugged into an add-in management card. The daemon
+  notices a BMC and warns, but never controls fans through it
+  ([Hardware Troubleshooting](../hardware-troubleshooting.md#the-fans-may-be-run-by-a-management-controller-bmc)).
 - **Many newer boards need an out-of-tree driver,** maintained outside the kernel
   and rebuilt for every kernel ([Driver Setup](../driver-setup.md)), and some
   headers stay read-only even then

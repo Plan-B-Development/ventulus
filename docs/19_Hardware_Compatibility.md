@@ -18,6 +18,7 @@ The [AMD](21_AMD_Motherboard_Fan_Control_Guide.md) and
 | *All PWM headers are read-only* | [Read-only PWM headers](24_Cooling_Hardware_Readiness_Guide.md#read-only-pwm-headers); for your vendor, [MSI](#msi-nct6687d) or [ASRock](#asrock) |
 | The BIOS keeps taking a header back | Your vendor under [Manufacturer quirks](#manufacturer-quirks) |
 | A board note on the System State page | Your vendor under [Manufacturer quirks](#manufacturer-quirks) |
+| A management controller (BMC) is reported, or a workstation or server board | [Workstation and server boards](#workstation-and-server-boards) |
 | A critical *Driver module collision* | [The NCT679x chip-ID collision](#the-nct679x-chip-id-collision) |
 | Fewer fan headers than the board has | [Hardware Troubleshooting](../manual/hardware-troubleshooting.md#some-of-my-fan-headers-are-missing--only-5-of-8-show-up) |
 
@@ -385,6 +386,7 @@ Fred78290/nct6687d source, the it87 SIV catalogue, ASRock manuals).
 | | Gigabyte Z690 AORUS PRO / MASTER | **IT8689E + IT87952E** (dual-chip) | out-of-tree `frankcrawford/it87` |
 | | ASRock (Z690 Steel Legend, **Z690 Extreme**: upstream lm-sensors config) | NCT6798D class (the Z690 Extreme's physical NCT6796D-E reports as `nct6798-isa-02a0`) | mainline `nct6775` |
 | | ASRock Z590 Taichi | NCT6686D | in-kernel `nct6683` read-only (customer ID added in 7.0); out-of-tree driver for PWM |
+| | ASUS Pro WS W680-ACE (incl. IPMI) | NCT6798D | mainline `nct6775` from Linux 6.4; see [Workstation and server boards](#workstation-and-server-boards) |
 | **LGA1700 700-series** (Z790 / B760 / H770) | ASUS (ROG MAXIMUS Z790 EXTREME, ROG STRIX Z790-E GAMING WIFI II / Z790-H GAMING WIFI / Z790-I GAMING WIFI, from the kernel `asus_ec_sensors` list; 7.3 adds ROG MAXIMUS Z790 HERO) | NCT6798D + `asus_ec_sensors` enrichment | mainline `nct6775` + sensor enrichment |
 | | MSI (MAG Z790 TOMAHAWK WIFI, MPG Z790 EDGE WIFI) | NCT6687D, default register map, as on Z690 | out-of-tree `Fred78290/nct6687d`; no `msi_alt1` |
 | | Gigabyte Z790 AORUS MASTER / XTREME / PRO X | IT8689E + IT87952E (dual-chip; the MASTER's secondary sits at `0x0b10`) | out-of-tree `frankcrawford/it87` |
@@ -410,6 +412,91 @@ Notes:
   `Package id 0`). It is not a fan-control driver.
 - `intel_pch_thermal` registers a sensor-only hwmon device for the PCH temperature;
   it is enrichment, not control.
+
+## Workstation and server boards
+
+Two things decide fan control on these boards: whether a kernel driver reaches the fan
+chip, and whether the fans are wired to that chip at all or to a **BMC** (a management
+controller). Ventulus drives the first kind and only detects the second.
+
+**Support levels used below:**
+
+| Level | What it means |
+|---|---|
+| **Hardware identified** | The chip or controller is known. Nothing is claimed about control |
+| **Monitoring supported** | Speeds or temperatures are read. No control |
+| **Control implemented, verification pending** | The driver and Ventulus support the chip, but no owner has confirmed it on this board |
+| **Control verified** | An owner confirmed on the named board that each header moves its fan and is handed back |
+
+**No board in this table is *control verified* yet.** Checked 2026-12-25.
+
+| Board | Fan chip | Level | What to know |
+|---|---|---|---|
+| ASUS **Pro WS W680-ACE** and **W680-ACE IPMI** | NCT6798D ([asus-board-dsdt](https://github.com/asus-wmi-boards-sensors/asus-board-dsdt)) | Control implemented, verification pending | Mainline `nct6775`, **from Linux 6.4** on both models. Six headers: CPU_FAN, CPU_OPT, CHA_FAN1–3, W_PUMP+. The IPMI model's card has eight more fan headers, run by its own AST2600 BMC ([card guide](https://dlcdnets.asus.com/pub/ASUS/mb/LGA1700/Pro_WS_W680-ACE_IPMI/E21533_IPMI_Card_QSG_Pro_WS_W680-ACE_V2_WEB.pdf)); Ventulus cannot reach those. Whether fitting the card changes who runs the board's own six is not known |
+| ASUS **Pro WS W790-ACE**, **W790E-SAGE SE** | NCT6798D (same source) | Control implemented, verification pending | `nct6775` from Linux 6.4. Check for a BMC first |
+| ASUS **Pro WS 665-ACE**, **600M-CL** | an `nct6775`-driven chip; which one is not documented | Control implemented, verification pending | `nct6775` from Linux 6.13 |
+| ASUS **Pro WS WRX90E-SAGE SE** | NCT6798D (same source) | Control implemented, verification pending | `nct6775` from Linux 7.0. Check for a BMC first |
+| ASUS **Pro WS W480-ACE** | NCT6798D (same source) | Control implemented, verification pending | `nct6775` from Linux 7.1 |
+| ASUS **Pro WS TRX50-SAGE WIFI** | NCT6798D | Hardware identified; one owner's header map | Not on the kernel's ASUS lists as of 7.4, so `nct6775` uses the I/O ports directly. One owner's [sensors config](https://gist.github.com/kotarou3/d2cdf50286b96d45c17e3ea39ac2d673) maps pwm2 to CPU_FAN and pwm6 to W_PUMP+, and notes that the *A* revision reports a different chip |
+| ASUS **Pro WS WRX80E-SAGE SE WIFI** | NCT6798D, **fans wired to the BMC** | Hardware identified | An owner reports every fan on the `nct6798` at 0 RPM and no control through hwmon or the BIOS; the BMC's web page set them ([build log](https://blog.tmm.cx/2023/01/18/build-log-threadripper-pro-5975wx-linux-workstation-on-the-asus-pro-ws-wrx80e-sage-se-wifi/)) |
+| Lenovo **ThinkStation PX, P7, P5, P8** | embedded controller, `lenovo_ec` | Monitoring supported | The kernel's `lenovo-ec-sensors` publishes fan speeds and temperatures and has no fan control |
+| **Supermicro** (X10–X14, H10–H14, some X9) | the BMC | Hardware identified | Fans are set with IPMI commands ([smfc](https://github.com/petersulyok/smfc) does this). Treat every header as the BMC's unless a test shows otherwise |
+| **ASRock Rack** (AST2500 / AST2600) | the BMC | Hardware identified | Fans are set with IPMI commands that differ between the two BMC generations ([ASRock Rack FAQ](https://download.asrock.com/Rack/TSD/FAQ/TSDQA-72.pdf)) |
+| **Gigabyte server** boards (*Giga Computing*) | not researched board by board | Hardware identified | Assume the BMC runs the fans until a test shows otherwise |
+
+**Why the kernel version matters on the ASUS boards.** Their firmware reserves the fan
+chip, and `nct6775` goes through the firmware to reach it only on boards the kernel lists
+by exact name. On an older kernel the driver usually finds the chip and registers nothing,
+and loading it again does not help. The **Hardware** page names the kernel your board
+needs. The versions above were read from the driver source at each release.
+
+**Do not copy a header map from another board.** Sharing a chip says nothing about which
+`pwmN` is wired to which header: a map taken from the TRX50 could name your pump as a
+case fan. `nct6775` publishes no names, so **W_PUMP+ appears as a plain `pwmN` and has no
+pump protection until you give it the pump role** (**Set role…** on its card).
+
+**Not covered:** boards whose fans sit on an `nct7904` or `w83795`. Those chips have more
+speed inputs than fan outputs, so pairing them by number could show the wrong fan's speed.
+
+### Confirming a board: the owner's checklist
+
+If you own one of these boards, or one that is not listed, this is what moves it up a
+level. Keep a temperature reading in view throughout.
+
+1. **Read only, first.** Record:
+
+   ```bash
+   cat /sys/class/dmi/id/board_vendor /sys/class/dmi/id/board_name /sys/class/dmi/id/bios_version
+   uname -r
+   grep -H . /sys/class/hwmon/hwmon*/name
+   ls -l /sys/class/hwmon/hwmon*/device/driver
+   grep -H . /sys/class/hwmon/hwmon*/{pwm*,fan*_input}
+   ls /sys/class/ipmi; lspci -d 1a03:
+   ```
+
+   Say whether an IPMI or management card is fitted, and which physical header each fan
+   is plugged into. *No such file* on the last lines only means that part is absent.
+2. **Set the pump role before anything else** if a pump is on a motherboard header, and
+   never stop a pump to identify it.
+3. **One header at a time,** with the machine idle: identify the fan with the Fan Wizard,
+   then run **Test Control**. Note the `pwmN`, the header printed on the board, and
+   whether the right fan, and only that fan, changed speed.
+4. **Hand-back.** With a profile active, stop the service and compare every
+   `pwmN_enable` with step 1: each must read what it read then, and the fans must follow
+   the BIOS again. Start the service, then do the same after a crash. The service restarts
+   itself after 3 seconds, so read the files before that:
+
+   ```bash
+   sudo systemctl stop ventulusd;  grep -H . /sys/class/hwmon/hwmon*/pwm*_enable
+   sudo systemctl start ventulusd
+   sudo systemctl kill -s SIGKILL ventulusd; sleep 2; grep -H . /sys/class/hwmon/hwmon*/pwm*_enable
+   ```
+5. **Stop at once** if the wrong fan responds, a speed reading disappears, a temperature
+   climbs, or the firmware keeps taking a header back. That is a result too: report it.
+
+Open an issue with the output, your notes and a
+[support bundle](../manual/diagnostics.md#export-support-bundle). A header name goes into
+Ventulus only from a report like this, for the exact board it was made on.
 
 ## Manufacturer quirks
 
@@ -617,7 +704,9 @@ ITE (IT8665E): see the `it87` notes above.
 the `nct6775` driver uses (commonly 0x0290–0x0299). On many boards no workaround is
 needed: `nct6775` reaches the chip through an ASUS WMI method instead of the ports,
 for boards on its exact-name lists. As of 7.3 there is no B850, B840, B860 or Z890
-board on them. Where the bind still fails, add the kernel parameter
+board on them; for the Pro WS boards, [Workstation and server
+boards](#workstation-and-server-boards) gives the first kernel that lists each one, and a
+newer kernel is the fix there. Where the bind still fails, add the kernel parameter
 `acpi_enforce_resources=lax` (see [Setting a driver option or a kernel
 parameter](#setting-a-driver-option-or-a-kernel-parameter)). `nct6775` has no
 driver-local escape (its only module parameters are `force_id` and `fan_debounce`),
@@ -630,8 +719,8 @@ and the daemon switches each header to manual itself. *Q-Fan Tuning* is a
 one-shot calibration; the mode item is *&lt;header&gt; Q-Fan Control* (Auto Detect /
 DC Mode / PWM Mode, to match the fan) and the curve item *&lt;header&gt; Fan Profile*.
 
-The daemon's diagnostics endpoint detects these conflicts by parsing
-`/proc/ioports` and reports them on the Hardware page.
+Ventulus cannot detect these conflicts itself: see [ACPI resource
+conflicts](#acpi-resource-conflicts) for how to check.
 
 ### ASRock
 

@@ -130,6 +130,27 @@ response to confirm the control path actually works. That is the honest way to t
 "detected/writable" into "control verified". It is thermally guarded and reverts
 after the test.
 
+## Management controller (BMC)
+
+Many server and some workstation boards carry a **BMC** (baseboard management
+controller), a small computer of its own that runs remote management, and often the
+fans. The daemon looks for one without touching it: a kernel IPMI interface
+(`/sys/class/ipmi`), or an ASPEED chip on the PCI bus (vendor `1a03`), which most BMCs
+are built on. It reports one of two items:
+
+- ***This machine has a management controller (BMC)*** (information). The BMC may run
+  some, all or none of the fans. The board's own fan chip can still expose headers that
+  accept writes and move nothing, so test each header before relying on a profile.
+- ***The fans may be run by the management controller (BMC)*** (warning). A BMC is
+  present, a fan chip's headers accept writes, and **every** fan speed on that chip reads
+  0 RPM. That is what owners see when the fans are wired to the BMC. If you stopped every
+  fan on purpose, ignore it.
+
+Neither blocks control, because a BMC can sit beside headers that Linux really does
+drive. **Ventulus never controls fans through a BMC**: the commands differ by vendor and
+BMC generation. Set those fans in the BMC's web page or the BIOS. Which boards this
+concerns is in [Workstation and server boards](19_Hardware_Compatibility.md#workstation-and-server-boards).
+
 ## Loading an in-kernel Super-I/O driver
 
 Most motherboards expose their fan/temperature sensors through a **Super-I/O** chip

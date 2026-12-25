@@ -5,6 +5,27 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+### Added
+
+- **Ventulus says when a management controller (BMC) may be running your fans.** On server
+  and some workstation boards the fans can belong to a BMC while the fan chip's headers
+  still accept writes that do nothing. With a matching daemon (newer than 5.7.0), the
+  Hardware page notes that a BMC is present and links to the header tests. It warns when
+  every fan speed on a chip with writable headers reads 0 RPM. The hardware report and the
+  support bundle carry what was found. Ventulus never controls fans through a BMC.
+- **Guidance for ASUS Pro WS workstation boards, starting with the W680-ACE.** The Hardware
+  page names the kernel a listed board needs (Linux 6.4 for the W680-ACE). Board notes
+  cover the W680-ACE's six headers and unnamed pump header, and warn that the
+  WRX80E-SAGE's fans are wired to its BMC. No owner has confirmed fan control on these
+  boards yet, and the docs say so: the Hardware Compatibility guide has a new section with
+  a support level for each workstation and server board and a checklist for owners.
+
+### Fixed
+
+- **The note for ASUS Intel boards with an NCT6798D no longer says fan control works "out of
+  the box".** It says to test each header, and that a pump header has no name on these
+  boards, so it is not protected as a pump until you give it the pump role.
+
 ## [6.2.0] — 2026-11-30
 
 Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.7.0 is the current daemon

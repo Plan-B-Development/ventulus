@@ -28,6 +28,7 @@ to terms like hwmon, Super I/O or `pwm_enable`?
 | Every header is read-only | ["All my hwmon headers show as read-only"](#all-my-hwmon-headers-show-as-read-only) |
 | A fan's speed shows, but changing it does nothing | [A fan's speed shows, but the fan cannot be controlled](#a-fans-speed-shows-but-the-fan-cannot-be-controlled) |
 | Some headers are missing, on a Gigabyte board | ["Some of my fan headers are missing"](#some-of-my-fan-headers-are-missing--only-5-of-8-show-up) |
+| A server or workstation board: every fan reads 0 RPM, or a **management controller (BMC)** is reported | [The fans may be run by a management controller](#the-fans-may-be-run-by-a-management-controller-bmc) |
 | A speed changes, then changes back | [A fan's speed changes, then changes back](#a-fans-speed-changes-then-changes-back), and [The BIOS keeps taking fan control back](#the-bios-keeps-taking-fan-control-back) |
 | A header says *no fan detected* | ["No fan detected" on a header](#no-fan-detected-on-a-header) |
 | Every fan at full speed, or at about 40 % | ["Fans run at full speed regardless of profile"](#fans-run-at-full-speed-regardless-of-profile) |
@@ -194,6 +195,8 @@ Work down these checks in order:
      and ThinkPads through `thinkpad_acpi` with `fan_control=1`
      ([kernel docs](https://docs.kernel.org/admin-guide/laptops/thinkpad-acpi.html#fan-control-and-monitoring-fan-speed-fan-enable-disable)).
      Many laptops expose none.
+   - **Server boards, and some workstation boards,** wire their fans to a management
+     controller: see [below](#the-fans-may-be-run-by-a-management-controller-bmc).
    - **Some prebuilt desktops** run their fans from firmware that no kernel driver
      reaches.
    - **Fans on a USB hub or cooler** are reached only through that device's own kernel
@@ -638,6 +641,33 @@ manual mode*.
 Two copies of Ventulus cannot fight over a fan: only the daemon writes fan speeds,
 only one daemon can run (a second exits at once), and the app and the tray only ask
 it.
+
+## The fans may be run by a management controller (BMC)
+
+Server boards, and some workstation boards, have a management controller, or **BMC**,
+that can run the fans by itself. The board's ordinary fan chip may still show headers that
+accept every write and move nothing. On the **Hardware** page you see one of these:
+
+- ***This machine has a management controller (BMC)*:** it is there, and which fans it
+  runs is not known.
+- ***The fans may be run by the management controller (BMC)*:** in addition, every fan
+  speed on a fan chip reads 0 RPM, although the fans are turning.
+
+What to do:
+
+1. Run **Test Control** on each header that carries a fan. A header that moves its fan is
+   yours to use, BMC or not.
+2. If no fan responds, set the fans in the BMC's web page or the BIOS. **Do not rely on a
+   Ventulus profile to cool the machine**: its writes reach nothing. Ventulus cannot
+   control fans through a BMC, and gives no commands for doing so, because they differ by
+   vendor and BMC generation.
+3. A fan plugged into an add-in management card, such as the ASUS IPMI expansion card,
+   always belongs to the card. Move it to a motherboard header if you want Ventulus to
+   drive it.
+
+A warning while you have stopped every fan on purpose can be ignored. What is known about
+each board, and how to report yours, is in
+[Workstation and server boards](../docs/19_Hardware_Compatibility.md#workstation-and-server-boards).
 
 ## "No fan detected" on a header
 

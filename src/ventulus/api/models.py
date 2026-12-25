@@ -2012,6 +2012,22 @@ class KernelSecurityInfo:
 
 
 @dataclass
+class BmcInfo:
+    """What points at a management controller (BMC) in this machine (DEC-513,
+    ``/diagnostics/hardware .bmc``).
+
+    Presence only: it never says which fans the BMC runs. The object is absent
+    (``None`` on the result) when nothing was found, and on older daemons.
+    """
+
+    #: Kernel IPMI interfaces, e.g. ``["ipmi0"]``. Empty where the IPMI modules
+    #: are not loaded, which does not mean there is no BMC.
+    ipmi_interfaces: list[str] = field(default_factory=list)
+    #: ``vendor:device`` of each distinct ASPEED PCI function (``"1a03:2000"``).
+    aspeed_pci_ids: list[str] = field(default_factory=list)
+
+
+@dataclass
 class HardwareDiagnosticsResult:
     api_version: int = 1
     hwmon: HwmonDiagnostics = field(default_factory=HwmonDiagnostics)
@@ -2093,6 +2109,9 @@ class HardwareDiagnosticsResult:
     # DEC-500 Phase 2 (daemon >= 5.3.0): whether the kernel refuses unsigned
     # modules. `None` when the daemon read nothing, and on older daemons.
     kernel_security: KernelSecurityInfo | None = None
+    # DEC-513 (daemon > 5.7.0): what points at a BMC. `None` when nothing does,
+    # and on older daemons.
+    bmc: BmcInfo | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -3565,7 +3584,25 @@ def parse_hardware_diagnostics(data: dict) -> HardwareDiagnosticsResult:
         voltages=voltages,
         board_layout=_parse_board_layout(data.get("board_layout")),
         kernel_security=_parse_kernel_security(data.get("kernel_security")),
+        bmc=_parse_bmc(data.get("bmc")),
     )
+
+
+def _parse_bmc(raw: object) -> BmcInfo | None:
+    """Parse the DEC-513 ``bmc`` object, or ``None``.
+
+    Non-string entries are dropped, and an object left with no evidence is
+    ``None``: a page must not say a BMC was found and then show nothing.
+    """
+    if not isinstance(raw, dict):
+        return None
+
+    def names(key: str) -> list[str]:
+        value = raw.get(key)
+        return [v for v in value if isinstance(v, str) and v] if isinstance(value, list) else []
+
+    info = BmcInfo(ipmi_interfaces=names("ipmi_interfaces"), aspeed_pci_ids=names("aspeed_pci_ids"))
+    return info if info.ipmi_interfaces or info.aspeed_pci_ids else None
 
 
 def _parse_kernel_security(raw: object) -> KernelSecurityInfo | None:

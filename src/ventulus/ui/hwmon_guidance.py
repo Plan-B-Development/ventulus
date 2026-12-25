@@ -2366,7 +2366,13 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "ASUS LGA1700 boards (ROG STRIX Z690/Z790, TUF GAMING "
             "Z690/Z790, PRIME Z690/Z790 series) commonly ship NCT6798D "
             "as the primary Super-I/O chip. The in-kernel nct6775 "
-            "driver supports monitoring and PWM writes out of the box.",
+            "driver supports monitoring and PWM writes, and needs no "
+            "out-of-tree module; run Test Control on each header to "
+            "confirm that a write moves its fan.",
+            "The driver publishes no fan names on these boards, so a pump "
+            "header (AIO_PUMP, W_PUMP+) appears as a plain 'pwmN' and is "
+            "not protected as a pump until you give it the pump role: "
+            "Set role… on its card on the Hardware page.",
             "The DEC-105 chip-ID overlap warning (NCT6797D vs out-of-"
             "tree nct6687) does NOT apply on these Intel boards — they "
             "ship NCT6798D (it reports 0xd42b; the driver matches the "
@@ -2374,6 +2380,46 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "out-of-tree nct6687d driver on ASUS LGA1700 boards: nothing "
             "here needs it, and loaded with force=1 it would attach to "
             "this chip too.",
+        ],
+    ),
+    # DEC-513 (2026-12-25): workstation boards. Each states what is evidenced and
+    # what is not; none of them is a header map.
+    VendorQuirk(
+        id="asus-w680-ace-workstation",
+        vendor_pattern="asustek",
+        chip_prefix="nct6798",
+        severity="info",
+        platform="intel",
+        board_pattern="Pro WS W680-ACE",
+        summary="ASUS Pro WS W680-ACE — headers controllable, not yet verified by an owner",
+        details=[
+            "The board has six fan headers: CPU_FAN, CPU_OPT, CHA_FAN1 to CHA_FAN3 "
+            "and W_PUMP+. The in-kernel nct6775 lists this board from Linux 6.4. "
+            "No owner has yet confirmed which pwmN drives which header, so identify "
+            "each fan with the Fan Wizard before you trust a name.",
+            "W_PUMP+ appears as a plain 'pwmN'. If a pump is on it, find that header "
+            "and give it the pump role (Set role… on its card on the Hardware page) "
+            "before you activate a profile.",
+            "The IPMI model's expansion card has fan headers of its own, run by the "
+            "card's management controller. Ventulus cannot see or control a fan "
+            "plugged into the card.",
+        ],
+    ),
+    VendorQuirk(
+        id="asus-wrx80e-sage-bmc-owned-fans",
+        vendor_pattern="asustek",
+        chip_prefix="nct6798",
+        severity="high",
+        platform="amd",
+        board_pattern="WRX80E-SAGE",
+        consequence="control_loss",
+        summary="ASUS Pro WS WRX80E-SAGE — the fans are run by the BMC, not by this chip",
+        details=[
+            "An owner reports that every fan on the nct6798 reads 0 RPM under Linux "
+            "and that hwmon cannot control them, because ASUS wired the fan headers "
+            "to the management controller (BMC).",
+            "Set the fans in the BMC's web page. Do not rely on a Ventulus profile "
+            "for cooling on this board unless Test Control shows a fan responding.",
         ],
     ),
     VendorQuirk(

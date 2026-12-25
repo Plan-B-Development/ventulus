@@ -199,7 +199,7 @@ def test_superio_real_columns_only():
     assert row.copy_command == "sudo modprobe it87"
     assert row.mainline_state == "warn"  # not in_mainline
     assert panel.show_liability is True
-    assert "need a driver loaded" in panel.summary_text
+    assert "have no driver bound" in panel.summary_text
 
 
 def test_superio_bound_chip_is_healthy():

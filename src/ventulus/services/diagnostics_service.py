@@ -1077,6 +1077,9 @@ class DiagnosticsService(QObject):
                 # DEC-500: Secure Boot, lockdown, module.sig_enforce, and the
                 # daemon's verdict on whether unsigned drivers load.
                 "kernel_security": asdict(hd.kernel_security) if hd.kernel_security else None,
+                # DEC-513: evidence of a management controller, which can run
+                # the fans behind headers that accept writes.
+                "bmc": asdict(hd.bmc) if hd.bmc else None,
             }
 
         return SupportBundleDraft(bundle, missing, frozenset(serials))

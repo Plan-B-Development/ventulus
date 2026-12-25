@@ -48,6 +48,8 @@ Rule of thumb by vendor (full matrix: [Hardware Compatibility](../docs/19_Hardwa
 | MSI (B550/A520, Intel 600-series and newer) | Nuvoton NCT6687D | `Fred78290/nct6687d` (out-of-tree) |
 | MSI (AM4 300/400-series, the original 2019 X570 boards) | Nuvoton NCT6795D / NCT6797D | **none** (mainline `nct6775`). Do **not** install `nct6687d` here |
 | ASUS (AM4 500, Intel 600/700) | Nuvoton NCT6798D | usually **none** (mainline `nct6775`) |
+| ASUS Pro WS workstation boards (W680-ACE and others) | usually Nuvoton NCT6798D | **none** (mainline `nct6775`), but the kernel must be new enough to list the board: Linux 6.4 for the W680-ACE. Per board: [Workstation and server boards](../docs/19_Hardware_Compatibility.md#workstation-and-server-boards) |
+| Supermicro, ASRock Rack and other server boards | the fans are usually run by a management controller (BMC) | **none**: Ventulus does not control fans through a BMC. See [The fans may be run by a management controller](hardware-troubleshooting.md#the-fans-may-be-run-by-a-management-controller-bmc) |
 | ASUS (AM5, Intel Z890/B860) | Nuvoton NCT6799D (AM5 600) or NCT6701D (AM5 800, Z890/B860), both reported as `nct6799` | usually **none** (mainline `nct6775`) |
 | ASUS (AM4 300/400-series, e.g. PRIME X470-PRO) | ITE IT8665E | `frankcrawford/it87` (out-of-tree), because mainline has no IT8665E driver |
 | ASRock | Nuvoton NCT67xx, and on many boards an NCT6686D/NCT6683D carrying some or all fans | the NCT67xx needs none; the NCT668x fans are read-only in the kernel driver and need a board-specific out-of-tree driver. See the [ASRock notes](../docs/21_AMD_Motherboard_Fan_Control_Guide.md#asrock) |

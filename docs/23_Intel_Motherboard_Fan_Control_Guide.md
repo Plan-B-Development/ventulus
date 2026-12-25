@@ -59,8 +59,9 @@ Two cautions apply to every Intel board, as to AMD ones:
 ### LGA1700 (Z690 / Z790)
 
 **Fan chip:** a Nuvoton NCT6798D (it reports `0xd42b`; the driver matches the `0xd428`
-class). The in-kernel `nct6775` driver supports monitoring and PWM writes out of the
-box.
+class). The in-kernel `nct6775` driver supports monitoring and PWM writes, with no
+out-of-tree module. It publishes no fan names, so give a header that carries a pump the
+pump role yourself, and run **Test Control** on each header to confirm it moves its fan.
 
 **Extra sensors:** several ASUS Z690 / Z790 ROG boards are on the upstream
 `asus_ec_sensors` list (hwmon device name `asusec`). The list grows with every kernel
@@ -96,6 +97,19 @@ ASUS WMI advice from the AMD guide to Intel ROG boards.
   (`access_asuswmi`) that sidesteps the port reservation (a WMI sensor-read path, not
   an "ACPI mutex"); otherwise add the kernel parameter `acpi_enforce_resources=lax`
   (how: [Setting a driver option or a kernel parameter](19_Hardware_Compatibility.md#setting-a-driver-option-or-a-kernel-parameter)).
+
+### Workstation (Pro WS W680-ACE, W790, W480, 600M-CL)
+
+The **Pro WS W680-ACE** and **W680-ACE IPMI** carry an NCT6798D, which mainline `nct6775`
+reaches from **Linux 6.4**. On an older kernel the driver usually registers nothing, and the
+fix is a newer kernel, not `acpi_enforce_resources=lax`. No owner has yet confirmed
+which `pwmN` drives which header, so identify each fan first, and give W_PUMP+ the pump
+role if a pump is on it. Fans plugged into the IPMI expansion card belong to that card's
+management controller, and Ventulus cannot see them.
+
+The kernel each of the other boards needs, the support levels, and a checklist for owners
+are in [Workstation and server
+boards](19_Hardware_Compatibility.md#workstation-and-server-boards).
 
 ### LGA1851 (Z890 / B860)
 
