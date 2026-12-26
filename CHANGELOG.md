@@ -15,6 +15,9 @@ rename. Version numbers carry on from Control-OFC.
 - **Header cards say why an `nct7904` server fan controller shows no speed.** With a matching
   daemon these headers no longer show one, because the chip does not say which fan it belongs
   to. The card explains this and warns that a pump there cannot be watched for stopping.
+- **The computer's maker and model**, where the firmware names them, beside the board on System
+  State, in the readiness report, the PWM test report and the support bundle. Serial numbers and
+  service tags are not collected. Needs a daemon newer than 5.8.0.
 
 ## [6.3.0] — 2026-12-26
 

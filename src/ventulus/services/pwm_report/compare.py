@@ -278,6 +278,8 @@ def _environment(col: _Collector, a: Mapping, b: Mapping) -> None:
         ("gui", "kernel", "Kernel (as the GUI read it)"),
         ("board", "vendor", "Board vendor"),
         ("board", "name", "Board"),
+        ("board", "system_vendor", "System maker"),
+        ("board", "system_model", "System model"),
         ("board", "bios_version", "BIOS version"),
         ("board", "bios_date", "BIOS date"),
         ("gui", "python", "Python"),

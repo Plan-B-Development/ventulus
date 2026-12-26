@@ -224,6 +224,8 @@ def extract_environment(snapshot: object, gui_facts: Mapping[str, object]) -> di
             "name": board.get("name"),
             "bios_version": board.get("bios_version"),
             "bios_date": board.get("bios_date"),
+            "system_vendor": board.get("system_vendor"),
+            "system_model": board.get("system_model"),
         },
         "cpu_vendor": hw.get("cpu_vendor"),
         "chips": chips,

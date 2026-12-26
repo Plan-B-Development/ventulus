@@ -1072,6 +1072,8 @@ class DiagnosticsService(QObject):
                     "vendor": hd.board.vendor,
                     "name": hd.board.name,
                     "bios_version": hd.board.bios_version,
+                    "system_vendor": hd.board.system_vendor,
+                    "system_model": hd.board.system_model,
                 },
                 "hwmon": {
                     # `BRD-x`: each chip with the name sysfs published, so a

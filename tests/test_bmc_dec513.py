@@ -78,7 +78,11 @@ def test_the_support_bundle_carries_the_bmc_or_null(monkeypatch, found):
     for name in ("collect_kernel_modules", "fetch_kernel_log_amdgpu"):
         monkeypatch.setattr(DiagnosticsService, name, staticmethod(lambda: ""))
     bundle = service.snapshot_support_bundle().bundle
-    expected = {"ipmi_interfaces": [], "aspeed_pci_ids": ["1a03:2000"]} if found else None
+    expected = (
+        {"ipmi_interfaces": [], "aspeed_pci_ids": ["1a03:2000"], "smbios_ipmi": False}
+        if found
+        else None
+    )
     assert json.loads(json.dumps(bundle["hardware_diagnostics"]["bmc"])) == expected
 
 

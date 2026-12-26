@@ -1813,6 +1813,10 @@ class BoardInfo:
     # (commonly MM/DD/YYYY), passed through unparsed. `None` when absent — unlike
     # the three fields above, which predate the rule and read "".
     bios_date: str | None = None
+    # DEC-514 (daemon > 5.8.0). The computer's maker and model (DMI), passed
+    # through: a self-built PC can report a placeholder. None when absent.
+    system_vendor: str | None = None
+    system_model: str | None = None
 
 
 @dataclass
@@ -2048,6 +2052,9 @@ class BmcInfo:
     ipmi_interfaces: list[str] = field(default_factory=list)
     #: ``vendor:device`` of each distinct ASPEED PCI function (``"1a03:2000"``).
     aspeed_pci_ids: list[str] = field(default_factory=list)
+    #: DEC-514 (daemon > 5.8.0): the firmware's SMBIOS table declares an IPMI
+    #: interface.
+    smbios_ipmi: bool = False
 
 
 @dataclass
@@ -3636,8 +3643,12 @@ def _parse_bmc(raw: object) -> BmcInfo | None:
         value = raw.get(key)
         return [v for v in value if isinstance(v, str) and v] if isinstance(value, list) else []
 
-    info = BmcInfo(ipmi_interfaces=names("ipmi_interfaces"), aspeed_pci_ids=names("aspeed_pci_ids"))
-    return info if info.ipmi_interfaces or info.aspeed_pci_ids else None
+    info = BmcInfo(
+        ipmi_interfaces=names("ipmi_interfaces"),
+        aspeed_pci_ids=names("aspeed_pci_ids"),
+        smbios_ipmi=raw.get("smbios_ipmi") is True,
+    )
+    return info if info.ipmi_interfaces or info.aspeed_pci_ids or info.smbios_ipmi else None
 
 
 def _parse_kernel_security(raw: object) -> KernelSecurityInfo | None:

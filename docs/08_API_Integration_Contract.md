@@ -1589,11 +1589,17 @@ The facts that tell a driver, kernel or BIOS update apart from a hardware change
 published (DEC-405), each
 `null` when absent (never `""`) and capped at 128 bytes: top-level
 `kernel_release` (`/proc/sys/kernel/osrelease`), `board.bios_date` (DMI, passed
-through unparsed), and per `kernel_modules[]` entry `version`, `srcversion` and
+through unparsed), `board.system_vendor` and `board.system_model` (below), and per `kernel_modules[]` entry `version`, `srcversion` and
 `out_of_tree` (the kernel's `O` taint). The three module facts are read only for a
 **loaded** module, so an unloaded one is `null` throughout; `out_of_tree: false`
 means the module's taint was read and carries no `O`, while `null` means it could
 not be read, never a guessed in-tree. Render every one as plain text.
+
+`board.system_vendor` and `board.system_model` (DEC-514, daemon > 5.8.0) name the computer
+rather than its board: DMI `sys_vendor`, and `product_name`, or `product_version` on a Lenovo
+whose version holds the name (its client machines write an order code in `product_name`). They are passed through, so a self-built PC can
+report a placeholder (`System Product Name`); a client hides those. Of the
+DMI identifiers, the daemon publishes no serial number, UUID, service tag or asset tag.
 
 #### Kernel security (DEC-500)
 
@@ -1642,15 +1648,18 @@ BMC runs. Read per request from sysfs; the daemon opens no `/dev/ipmi*`, sends n
 and no control decision reads it.
 
 ```json
-"bmc": { "ipmi_interfaces": ["ipmi0"], "aspeed_pci_ids": ["1a03:1150", "1a03:2000"] }
+"bmc": { "ipmi_interfaces": ["ipmi0"], "aspeed_pci_ids": ["1a03:1150", "1a03:2000"], "smbios_ipmi": true }
 ```
 
 - `ipmi_interfaces: list[str]`: the `ipmiN` entries of `/sys/class/ipmi`. Empty where the IPMI
   modules are not loaded, which does not mean there is no BMC.
 - `aspeed_pci_ids: list[str]`: `vendor:device` of each distinct ASPEED PCI function
   (vendor `1a03`), which most BMCs are built on.
+- `smbios_ipmi: bool` (DEC-514, daemon > 5.8.0): the firmware's SMBIOS table declares an IPMI
+  interface (type 38, with a non-zero address, the kernel's own test). It needs no module and
+  finds BMCs that are not ASPEED parts. It can be the only evidence.
 
-At least one list is non-empty when the object is present. The advice is in the readiness
+When the object is present, at least one list is non-empty or `smbios_ipmi` is `true`. The advice is in the readiness
 items `bmc_present` and `bmc_may_own_fans` (`GET /inventory/readiness`), not here.
 
 **No flag marks the DEC-405 change.** DEC-405 corrected what a sweep's `settled_ms`/`stability`
@@ -2531,6 +2540,11 @@ calls it.
     least one `fanN_input`, and every one is readable and at 0. Neither
     sets `blocks_control`: the daemon keeps driving the headers, because a BMC can sit
     beside headers Linux does control.
+    **`no_pwm_controls` advice depends on the machine (DEC-514, daemon > 5.8.0).** With a BMC, or
+    on a maker that runs fans from firmware (Dell, HP, HPE, Lenovo, Fujitsu), `recommended_action`
+    warns against loading a fan driver on a guess, and `reboot_may_be_required` is `false`. Where
+    the board needs a newer kernel, that advice replaces it and the flag is `true`. The code,
+    severity and `blocks_control` are unchanged.
   - `severity: str`: `ok | info | warning | critical`.
   - `component: str`: `cpu | pwm | hwmon | sensor`.
   - `summary`, `detail`, `recommended_action: str`.

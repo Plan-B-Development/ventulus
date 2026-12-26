@@ -51,6 +51,7 @@ from ventulus.services.pwm_report.setup_facts import (
     connected_label,
     header_facts_from,
 )
+from ventulus.services.system_identity import system_identity
 from ventulus.services.validation_view import RESULT_LABELS, RESULT_TONES
 
 UNKNOWN_TEXT = "—"
@@ -404,6 +405,13 @@ def _environment_rows(env: Mapping) -> list[tuple[str, str]]:
         ("Kernel (as the daemon read it)", _text(daemon.get("kernel_release"))),
         (f"Kernel (as {client or 'the GUI'} read it)", _text(gui.get("kernel"))),
         ("Board", " ".join(str(v) for v in (board.get("vendor"), board.get("name")) if v) or "—"),
+        (
+            "System",
+            system_identity(
+                board.get("system_vendor"), board.get("system_model"), board.get("name")
+            )
+            or "—",
+        ),
         ("BIOS version", _text(board.get("bios_version"))),
         ("BIOS date", _text(board.get("bios_date"))),
         ("CPU vendor", _text(env.get("cpu_vendor"))),

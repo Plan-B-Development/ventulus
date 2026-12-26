@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
 
 from ventulus.knowledge.driver_install import package_hint, update_hint
 from ventulus.services.duty_drift import DutyDriftState, drift_problems
+from ventulus.services.system_identity import system_identity
 from ventulus.ui.hwmon_guidance import (
     REMEDIATION_DISCLAIMER,
     VendorQuirk,
@@ -880,10 +881,12 @@ class ModuleRow(NamedTuple):
 
 
 def board_identity_line(diag: HardwareDiagnosticsResult) -> str | None:
-    """Return ``"vendor — name — BIOS x"`` (no ``"Board:"`` prefix), or ``None``
-    when the board reports neither vendor nor name."""
+    """Return ``"system — vendor — name — BIOS x"`` (no ``"Board:"`` prefix; the
+    system only where :func:`system_identity` has one), or ``None`` when nothing
+    is named."""
     board = diag.board
-    parts = [p for p in (board.vendor, board.name) if p]
+    system = system_identity(board.system_vendor, board.system_model, board.name)
+    parts = [p for p in (system, board.vendor, board.name) if p]
     if not parts:
         return None
     if board.bios_version:
@@ -975,6 +978,8 @@ def bmc_line(diag: HardwareDiagnosticsResult) -> str | None:
         found.append(f"IPMI interface {', '.join(bmc.ipmi_interfaces)}")
     if bmc.aspeed_pci_ids:
         found.append(f"ASPEED PCI device {', '.join(bmc.aspeed_pci_ids)}")
+    if bmc.smbios_ipmi:
+        found.append("the firmware's IPMI record (SMBIOS)")
     return (
         f"Found: {' · '.join(found)}. It may run some or all of the fans; Ventulus cannot "
         "see or control fans through it."
