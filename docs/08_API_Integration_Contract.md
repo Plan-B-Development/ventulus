@@ -1287,6 +1287,11 @@ Use to discover:
   in `skipped_controls[]` as `backend_unavailable` (DEC-412); a control with a writable
   member keeps driving that member. Control-path discovery and the stall
   probe refuse a read-only header with `400 feature_unavailable`.
+- `rpm_available`: whether the header has a tachometer: a `fanN_input` with its number. **Always
+  `false` on an `nct7904` header** (DEC-514, daemon > 5.8.0): that chip has more tachometers
+  than outputs, so `fanN` is not `pwmN`'s fan. Every one of its tachometers is a monitor-only fan instead (`/inventory/hwmon` `monitor_only_fans[]`, `/poll`
+  `monitor_fans[]`), and the header's `/fans` entry carries no `rpm`, `fan_alarm` or
+  `stall_detected`. An older daemon pairs them by number, which can report another fan.
 - `chip_name`: **canonical** (DEC-442, daemon ≥ 3.0.0). On an it87 v2.0
   Gigabyte chip the driver's board suffix is stripped, so this reads `it8696`
   where sysfs says `it8696_a008090a`, and it is the name embedded in `id`.
@@ -1490,7 +1495,8 @@ routes' wrapper objects.
 
 `monitor_fans: list[{id, chip_name, label, rpm?, age_ms}]` (DEC-514, daemon > 5.8.0,
 capability `control.monitor_fans`) is the live speed of each **monitor-only fan**: an hwmon
-`fanN_input` with no `pwmN`. It is on this route alone. `/fans` lists only what has a duty, so
+`fanN_input` with no `pwmN`, or any `fanN_input` of a chip whose numbers pair nothing
+(`rpm_available` under `GET /hwmon/headers`). It is on this route alone. `/fans` lists only what has a duty, so
 none of its entries appears here and none of these appears there.
 
 - `id` is the id `GET /inventory/hwmon` `monitor_only_fans[]` gives the same fan. **It is not a
@@ -2457,7 +2463,7 @@ gated**: on a `404` the GUI shows the dependent UI as unavailable. The daemon ne
   `/hwmon/headers`).
 - `monitor_only_fans: list[{id, source:"hwmon", chip_name, label, fan_index}]`:
   `fanN_input` tachometers with no matching `pwmN` (otherwise invisible to the
-  API). Omitted when empty (additive). Their live speed is `monitor_fans[]` on `/poll`.
+  API), and every tachometer of a chip whose numbers pair nothing (`rpm_available` above). Omitted when empty (additive). Their live speed is `monitor_fans[]` on `/poll`.
 - `default_cpu: {sensor_id, confidence, rationale, source}?`: the daemon's
   default-CPU recommendation; `source` is `"user"` when it echoes the persisted
   preferred CPU sensor, else `"auto"`. Omitted when no CPU sensor is present.
@@ -2521,8 +2527,8 @@ calls it.
     reaches these items within that window.
     **At most one of the two BMC codes appears, and only with a BMC (DEC-513, daemon >
     5.7.0):** `bmc_present` (`info`), or `bmc_may_own_fans` (`warning`) in its place when a
-    Super-I/O chip with a writable header has at least one `fanN_input`, and every one is
-    readable and at 0. Neither
+    Super-I/O chip (or, daemon > 5.8.0, an `nct7904`) with a writable header has at
+    least one `fanN_input`, and every one is readable and at 0. Neither
     sets `blocks_control`: the daemon keeps driving the headers, because a BMC can sit
     beside headers Linux does control.
   - `severity: str`: `ok | info | warning | critical`.

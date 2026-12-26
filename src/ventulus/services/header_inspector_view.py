@@ -47,6 +47,7 @@ from .cooler_handback import ryujin_devices_without_pump_hand_back, ryujin_handb
 from .daemon_features import daemon_supports
 from .fan_mode import PWM_ENABLE_MANUAL, pwm_enable_label
 from .pump_protection import header_effective_floor_pct, header_is_pump_protected
+from .server_fan_chips import server_fan_chip_note
 
 # ── The capability vocabulary the brief mandates (§4) ────────────────────────
 # Four tokens, and the distinction between the last two is the load-bearing
@@ -227,8 +228,9 @@ class HeaderInspectorView:
     #: DEC-500: where the shown name came from, when the card should say so —
     #: a board-catalogue name, which is not verified on this board. "" otherwise.
     name_provenance: str = ""
-    #: DEC-511 (`DRV-d`): an ASUS ROG Ryujin III whose kernel cannot give the
-    #: pump back to its motherboard header, or "".
+    #: What this header's driver cannot do for it, or "": an ASUS ROG Ryujin III
+    #: whose kernel cannot give the pump back to its motherboard header (DEC-511,
+    #: `DRV-d`), or an ``nct7904``'s missing speed (DEC-514).
     handback_note: str = ""
 
 
@@ -537,7 +539,7 @@ def build_header_inspector_view(
         # Only a catalogue name says where it came from on the card: every other
         # source is the driver's, the user's or a checked table's.
         name_provenance=provenance if name_source == LABEL_SOURCE_BOARD_CATALOGUE else "",
-        handback_note=handback_note,
+        handback_note=handback_note or server_fan_chip_note(header, pump_protected=protected),
     )
 
 

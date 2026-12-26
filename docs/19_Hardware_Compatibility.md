@@ -455,8 +455,17 @@ needs. The versions above were read from the driver source at each release.
 case fan. `nct6775` publishes no names, so **W_PUMP+ appears as a plain `pwmN` and has no
 pump protection until you give it the pump role** (**Set role…** on its card).
 
-**Not covered:** boards whose fans sit on an `nct7904` or `w83795`. Those chips have more
-speed inputs than fan outputs, so pairing them by number could show the wrong fan's speed.
+**Boards whose fans sit on an `nct7904`** (a server fan controller). Its headers can be
+controlled, but no owner has confirmed one. The chip has more speed inputs than fan outputs,
+so a number does not say which fan a header drives. The header therefore shows no speed, and
+every speed is listed under **Monitor-only Fans** (daemon newer than 5.8.0; an older one pairs
+them by number and can show the wrong fan's speed). `ventulus-diag discover` finds the input a
+header moves. **Do not put a pump on one:** with no speed to read, Ventulus cannot notice it
+stopping.
+
+**Boards whose fans sit on a `w83795` are not supported.** Its Linux driver publishes its
+files in an old layout that Ventulus does not read, so these fans and speeds do not appear,
+and neither a profile nor the thermal emergency reaches them. Leave them to the BIOS.
 
 ### Confirming a board: the owner's checklist
 

@@ -12,6 +12,9 @@ rename. Version numbers carry on from Control-OFC.
   it. The Hardware page now lists these under **Monitor-only Fans** with their current speed.
   Before, it only counted them. The support bundle carries them too. Needs a daemon newer than
   5.8.0.
+- **Header cards say why an `nct7904` server fan controller shows no speed.** With a matching
+  daemon these headers no longer show one, because the chip does not say which fan it belongs
+  to. The card explains this and warns that a pump there cannot be watched for stopping.
 
 ## [6.3.0] — 2026-12-26
 

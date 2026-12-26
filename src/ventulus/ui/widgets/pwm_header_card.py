@@ -130,7 +130,8 @@ class PwmHeaderCard(ContentSizedCard):
         root.addWidget(self._provenance_lbl)
 
         # DEC-511 (`DRV-d`): a Ryujin III pump this kernel cannot give back to
-        # its motherboard header. Hidden otherwise.
+        # its motherboard header; DEC-514: an `nct7904` header without a speed.
+        # Hidden otherwise.
         self._handback_lbl = QLabel("", self)
         self._handback_lbl.setObjectName(f"HeaderCard_Label_handback_{slug}")
         self._handback_lbl.setProperty("class", "CardMeta")
