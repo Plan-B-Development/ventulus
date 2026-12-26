@@ -25,6 +25,10 @@ Do not expect all "Z790 boards" to behave alike. An ASUS ROG STRIX Z790-E with a
 Nuvoton NCT6798D and a Gigabyte Z790 AORUS MASTER with an ITE IT8689E + IT87952E pair
 use different drivers and have different quirks.
 
+**On a Dell, HP, Lenovo or Fujitsu computer,** or a server with a management controller, the
+firmware usually runs the fans instead: see [Branded workstations and
+servers](19_Hardware_Compatibility.md#branded-workstations-and-servers).
+
 ## Platform overview
 
 The driver column is the fan control path (Super-I/O / EC), not the CPU temperature

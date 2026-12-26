@@ -467,6 +467,25 @@ stopping.
 files in an old layout that Ventulus does not read, so these fans and speeds do not appear,
 and neither a profile nor the thermal emergency reaches them. Leave them to the BIOS.
 
+### Branded workstations and servers
+
+Dell, HP, Lenovo and Fujitsu computers usually run their fans from firmware rather than from
+a fan chip Linux drives. The levels are the ones above, and here too **nothing is *control
+verified***. Checked 2026-12-26 against the mainline driver source.
+
+| Systems | How Linux reaches the fans | Level | What to know |
+|---|---|---|---|
+| Dell **Precision** workstations | `dell_smm` | Control implemented, verification pending | Control is dependable only where the driver can switch the BIOS's own control off, which shows as a `pwm1_enable` file ([kernel docs](https://docs.kernel.org/hwmon/dell-smm-hwmon.html)). It always does on models in the driver's fan-control list, which as of this check includes the Precision 3650 Tower, 5530, 7510, 7540 and M4800; some other models have it too. Without it the BIOS can override what is set. The driver shows at most **four** fans, so a tower with more has fans Ventulus cannot see |
+| HP workstations | `hp-wmi-sensors` | Monitoring supported | Read-only: speeds and temperatures, no fan control ([kernel docs](https://docs.kernel.org/hwmon/hp-wmi-sensors.html)). Which Z models publish anything is not confirmed |
+| Lenovo **ThinkStation PX, P7, P5, P8** | `lenovo_ec` | Monitoring supported | See the table above. Other ThinkStations are not researched |
+| Fujitsu desktops and workstations | `sch5627`, `ftsteutates` | Monitoring supported | Neither driver has a way to set a fan's speed |
+| Dell **PowerEdge** | none; the iDRAC runs the fans | Hardware identified | iDRAC9 firmware 3.34.34.34 and later refuses the manual fan commands ([Dell mailing list](https://www.mail-archive.com/linux-poweredge@dell.com/msg05291.html)). Use the thermal settings in the iDRAC or BIOS ([Dell white paper](https://dl.dell.com/manuals/common/customcooling_poweredge_idrac9.pdf)) |
+| HPE **ProLiant** | none; the iLO runs the fans | Hardware identified | No way to set fans from the operating system was found. Use the BIOS *Thermal Configuration* setting |
+| Lenovo **ThinkSystem** | none; the XCC runs the fans | Hardware identified | Only undocumented commands were found, and owners report that restarting the XCC is what brings automatic control back ([forum report](https://xcp-ng.org/forum/post/76009)) |
+
+A speed that a driver only reports appears under **Monitor-only Fans** on the **Hardware**
+page, and no profile can control it.
+
 ### Confirming a board: the owner's checklist
 
 If you own one of these boards, or one that is not listed, this is what moves it up a
@@ -475,7 +494,7 @@ level. Keep a temperature reading in view throughout.
 1. **Read only, first.** Record:
 
    ```bash
-   cat /sys/class/dmi/id/board_vendor /sys/class/dmi/id/board_name /sys/class/dmi/id/bios_version
+   cat /sys/class/dmi/id/{sys_vendor,product_name,product_version,board_vendor,board_name,bios_version}
    uname -r
    grep -H . /sys/class/hwmon/hwmon*/name
    ls -l /sys/class/hwmon/hwmon*/device/driver
@@ -502,6 +521,25 @@ level. Keep a temperature reading in view throughout.
    ```
 5. **Stop at once** if the wrong fan responds, a speed reading disappears, a temperature
    climbs, or the firmware keeps taking a header back. That is a result too: report it.
+
+**On a Dell Precision,** also:
+
+- Record whether `pwm1_enable` exists: `ls /sys/class/hwmon/hwmon*/pwm1_enable`. Without it the
+  driver cannot switch the BIOS's control off. Stop after step 1 and report that.
+- Count the fans in the case and the fans on the **Hardware** page, and name any that is
+  missing.
+- One switch can serve every fan, so test with a profile that controls **all** of them.
+- After each hand-back in step 4, warm the CPU and check that the fans speed up without
+  Ventulus. The switch can be written but not always read, so its file is not proof.
+
+**On a machine with a management controller,** also:
+
+- Watch the fan speeds in the controller's web page while Test Control runs. A header that
+  accepts writes while no fan changes there or in Linux belongs to the controller.
+- Note what the **Hardware** page gives as evidence for the controller, and whether the
+  output of `sudo dmidecode -t 38` agrees.
+- Send no fan commands to the controller for this test. Ventulus sends none, and some
+  controllers do not return to automatic control by themselves.
 
 Open an issue with the output, your notes and a
 [support bundle](../manual/diagnostics.md#export-support-bundle). A header name goes into

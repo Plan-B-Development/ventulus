@@ -135,8 +135,9 @@ after the test.
 Many server and some workstation boards carry a **BMC** (baseboard management
 controller), a small computer of its own that runs remote management, and often the
 fans. The daemon looks for one without touching it: a kernel IPMI interface
-(`/sys/class/ipmi`), or an ASPEED chip on the PCI bus (vendor `1a03`), which most BMCs
-are built on. It reports one of two items:
+(`/sys/class/ipmi`), an ASPEED chip on the PCI bus (vendor `1a03`), which most BMCs
+are built on, or the firmware's own IPMI record (SMBIOS type 38), which also covers Dell
+iDRAC and HPE iLO where their firmware publishes it. It reports one of two items:
 
 - ***This machine has a management controller (BMC)*** (information). The BMC may run
   some, all or none of the fans. The board's own fan chip can still expose headers that
@@ -152,6 +153,14 @@ BMC generation. Set those fans in the BMC's web page or the BIOS. Which boards t
 concerns is in [Workstation and server boards](19_Hardware_Compatibility.md#workstation-and-server-boards).
 
 ## Loading an in-kernel Super-I/O driver
+
+**First, is a driver the answer?** On a Dell, HP, Lenovo or Fujitsu computer, and on a
+server with a management controller, the firmware usually runs the fans and there is often
+no driver to load. The *No motherboard PWM fan controls detected* check says so on those
+machines. Load a driver there only if the Super-I/O details name one, or you know
+the board needs it. Empty details do not prove there is no fan chip: a chip whose driver is not
+loaded is often invisible until the opt-in port probe looks for it. What is known for each
+maker is in [Branded workstations and servers](19_Hardware_Compatibility.md#branded-workstations-and-servers).
 
 Most motherboards expose their fan/temperature sensors through a **Super-I/O** chip
 (ITE `it87`, Nuvoton `nct6775`, …). If the chip is detected but its driver is not

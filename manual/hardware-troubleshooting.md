@@ -197,8 +197,12 @@ Work down these checks in order:
      Many laptops expose none.
    - **Server boards, and some workstation boards,** wire their fans to a management
      controller: see [below](#the-fans-may-be-run-by-a-management-controller-bmc).
-   - **Some prebuilt desktops** run their fans from firmware that no kernel driver
-     reaches.
+   - **Some prebuilt desktops and branded workstations** run their fans from firmware
+     that no kernel driver reaches, or only reads. What is known for Dell, HP, Lenovo and
+     Fujitsu is in
+     [Branded workstations and servers](../docs/19_Hardware_Compatibility.md#branded-workstations-and-servers).
+     Speeds that can only be read are listed under **Monitor-only Fans** on the
+     **Hardware** page.
    - **Fans on a USB hub or cooler** are reached only through that device's own kernel
      driver: see [Supported coolers and controllers](getting-started.md#supported-coolers-and-controllers).
    - **An OpenFAN controller** has its own page: [OpenFAN Controller](openfan-controller.md).

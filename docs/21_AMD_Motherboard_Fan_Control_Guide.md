@@ -26,6 +26,10 @@ Do not expect all "X670 boards" to behave alike. An ASUS X670E with a Nuvoton NC
 and a Gigabyte X670E with an ITE IT8689E use different drivers and have different
 quirks.
 
+**On a Dell, HP, Lenovo or Fujitsu computer,** or a server with a management controller, the
+firmware usually runs the fans instead: see [Branded workstations and
+servers](19_Hardware_Compatibility.md#branded-workstations-and-servers).
+
 ## Platform overview
 
 | AMD Platform | Typical Boards | Common Linux Driver Path | Notes |
