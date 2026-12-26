@@ -5,6 +5,11 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+## [6.4.0] — 2026-12-26
+
+Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.9.0 is the current daemon
+release, and the monitor-only fan speeds and the computer's maker and model need it.
+
 ### Added
 
 - **Live speeds for fans Ventulus can watch but not control.** Some OEM workstations and
