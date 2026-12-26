@@ -5,6 +5,11 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+## [6.3.0] — 2026-12-26
+
+Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.8.0 is the current daemon
+release, and the management-controller notice needs it.
+
 ### Added
 
 - **Ventulus says when a management controller (BMC) may be running your fans.** On server
