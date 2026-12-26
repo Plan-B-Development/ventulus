@@ -354,7 +354,7 @@ class ReportRun:
 
     def _observe(self, now: float, start: float) -> None:
         try:
-            status, sensors, fans = self._poll()
+            status, sensors, fans, _monitor_fans = self._poll()
         except (DaemonUnavailable, DaemonTimeout, DaemonError, OSError):
             self._poll_failures += 1
             if self._poll_failures >= MAX_POLL_FAILURES:

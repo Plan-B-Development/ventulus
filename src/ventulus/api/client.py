@@ -30,6 +30,7 @@ from ventulus.api.models import (
     HwmonInventory,
     HwmonVerifyResult,
     IdentifyResult,
+    MonitorFan,
     OpenFanCalibrationRun,
     OpenFanDevice,
     OpenFanFirmwareStaged,
@@ -68,6 +69,7 @@ from ventulus.api.models import (
     parse_hwmon_inventory,
     parse_hwmon_verify_result,
     parse_identify_result,
+    parse_monitor_fans,
     parse_openfan_calibration_run,
     parse_openfan_device,
     parse_openfan_firmware_staged,
@@ -329,13 +331,15 @@ class DaemonClient:
     def hwmon_headers(self) -> list[HwmonHeader]:
         return parse_hwmon_headers(self._get("/hwmon/headers"))
 
-    def poll(self) -> tuple[DaemonStatus, list[SensorReading], list[FanReading]]:
-        """Batch read: status + sensors + fans in one call."""
+    def poll(
+        self,
+    ) -> tuple[DaemonStatus, list[SensorReading], list[FanReading], list[MonitorFan]]:
+        """Batch read: status + sensors + fans + monitor-only fans in one call."""
         data = self._get("/poll")
         status = parse_status(data.get("status", {}))
         sensors = parse_sensors(data)
         fans = parse_fans(data)
-        return status, sensors, fans
+        return status, sensors, fans, parse_monitor_fans(data)
 
     def sensor_history(self, entity_id: str, last: int = 250) -> SensorHistory:
         """GET /sensors/history — retrieve recent history for a sensor.

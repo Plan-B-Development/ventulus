@@ -53,6 +53,7 @@ class _PollWorker(QObject):
     status_ready = Signal(DaemonStatus)
     sensors_ready = Signal(list)
     fans_ready = Signal(list)
+    monitor_fans_ready = Signal(list)  # list[MonitorFan]
     headers_ready = Signal(list)
     #: AIO-MB Phase 6: the cooling-device topology (DEC-316 surface).
     #: Emitted on the CAPABILITIES interval, not the 1 Hz poll — topology
@@ -266,7 +267,7 @@ class _PollWorker(QObject):
             # (sensors list needed for history pre-fill below)
             sensors = []
             try:
-                status, sensors, fans = client.poll()
+                status, sensors, fans, monitor_fans = client.poll()
             except (DaemonError, KeyError, ValueError, TypeError) as e:
                 if not _batch_unsupported(e):
                     raise  # a failed cycle, handled below
@@ -278,9 +279,11 @@ class _PollWorker(QObject):
                 status = client.status()
                 sensors = client.sensors()
                 fans = client.fans()
+                monitor_fans = []  # `/poll` only
             self.status_ready.emit(status)
             self.sensors_ready.emit(sensors)
             self.fans_ready.emit(fans)
+            self.monitor_fans_ready.emit(monitor_fans)
             self._refresh_headers_if_due(client, status)
             self._note_daemon_identity(status)
 
@@ -509,6 +512,7 @@ class PollingService(QObject):
         self._worker.status_ready.connect(state.set_status)
         self._worker.sensors_ready.connect(state.set_sensors)
         self._worker.fans_ready.connect(state.set_fans)
+        self._worker.monitor_fans_ready.connect(state.set_monitor_fans)
         self._worker.headers_ready.connect(state.set_hwmon_headers)
         # `TS-ae`: queued, like the timer below — the flag lives on the worker's
         # thread and is only ever touched there.

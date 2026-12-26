@@ -994,6 +994,17 @@ class DiagnosticsService(QObject):
                 }
                 for f in self._state.fans
             ]
+            # DEC-514: fans with a speed and no control.
+            bundle["monitor_fans"] = [
+                {
+                    "id": f.id,
+                    "chip_name": f.chip_name,
+                    "label": f.label,
+                    "rpm": f.rpm,
+                    "age_ms": f.age_ms,
+                }
+                for f in self._state.monitor_fans
+            ]
         else:
             missing.append("state: AppState not available")
 

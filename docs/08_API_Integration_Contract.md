@@ -387,6 +387,10 @@ safe value when absent: the GUI treats a missing flag as false ([AIP-180](https:
   `silent_board`, the update's start takes `"board": "silent"` and the run reports `board`
   (§ OpenFAN firmware update). Hardcoded `true`: it describes the build; whether such a board is
   there is the status field. Absent → `false`.
+- `monitor_fans` (bool, DEC-514, daemon > 5.8.0): `GET /poll` carries `monitor_fans[]`, the live
+  speed of fans that have no control. Hardcoded `true`: it describes the build, not whether the
+  machine has such a fan. Absent → `false`: the daemon names these fans on `/inventory/hwmon` and
+  reports no speed for them.
 - `curve_hysteresis` (bool, DEC-489, daemon ≥ 4.2.0): a curve's optional `hysteresis_c` sets its
   own falling-temperature deadband width, 0 to 10 °C (0 = off; absent = the 2 °C default).
   `POST`/`PUT /profiles` reject a value outside that range (`OUT_OF_RANGE`, `NON_FINITE`).
@@ -1476,13 +1480,33 @@ Combined batch endpoint returning status + sensors + fans in one call.
 Reduces per-cycle HTTP overhead from 3 requests to 1. Shape:
 
 ```json
-{"api_version": 1, "status": { … }, "sensors": [ … ], "fans": [ … ]}
+{"api_version": 1, "status": { … }, "sensors": [ … ], "fans": [ … ], "monitor_fans": [ … ]}
 ```
 
 `status` is **nested**: the whole `GET /status` body, its own `api_version` included,
 so every `/status` field above arrives under `status.` here. `sensors` and `fans` are
 **top-level** arrays: the entries of `GET /sensors` and `GET /fans`, without those
 routes' wrapper objects.
+
+`monitor_fans: list[{id, chip_name, label, rpm?, age_ms}]` (DEC-514, daemon > 5.8.0,
+capability `control.monitor_fans`) is the live speed of each **monitor-only fan**: an hwmon
+`fanN_input` with no `pwmN`. It is on this route alone. `/fans` lists only what has a duty, so
+none of its entries appears here and none of these appears there.
+
+- `id` is the id `GET /inventory/hwmon` `monitor_only_fans[]` gives the same fan. **It is not a
+  header id:** nothing can control this fan, and a client must not offer it for a profile, a
+  role, a cooling device or an alias.
+- `rpm` is absent when the last read failed or the first has not finished. `0` is a reading: a stopped fan or an empty connector.
+- `age_ms` counts from the end of the last read. One fan whose driver hangs holds up the others,
+  so every entry's age grows until it answers. Judge staleness by it as for a fan.
+- Always present, sorted by `id`, and empty on a machine with none. Absent → an older daemon.
+- Left out, though the inventory lists them: fans of `asus_wmi_sensors`, whose firmware can
+  stop fans when polled often, and values that are not speeds (flow, pressure, volume, water
+  quality), which some liquid-cooling drivers publish as a `fanN_input`.
+- Read at the poll interval or once a second, whichever is slower, apart from the sensors, so a
+  slow fan read cannot delay a temperature. The daemon looks for these fans at start, on
+  `POST /hwmon/rescan`, and when one's file goes away. Display only: no control or safety rule
+  reads them.
 
 If `/poll` answers 404 or a body that will not parse (a daemon without the route), the
 GUI fetches `/status`, `/sensors` and `/fans` for that cycle and emits nothing unless all
@@ -2433,7 +2457,7 @@ gated**: on a `404` the GUI shows the dependent UI as unavailable. The daemon ne
   `/hwmon/headers`).
 - `monitor_only_fans: list[{id, source:"hwmon", chip_name, label, fan_index}]`:
   `fanN_input` tachometers with no matching `pwmN` (otherwise invisible to the
-  API). Omitted when empty (additive).
+  API). Omitted when empty (additive). Their live speed is `monitor_fans[]` on `/poll`.
 - `default_cpu: {sensor_id, confidence, rationale, source}?`: the daemon's
   default-CPU recommendation; `source` is `"user"` when it echoes the persisted
   preferred CPU sensor, else `"auto"`. Omitted when no CPU sensor is present.

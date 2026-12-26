@@ -418,7 +418,7 @@ def _worker(caps: Capabilities) -> tuple[_PollWorker, MagicMock]:
     client.capabilities.return_value = caps
     client.hwmon_headers.return_value = []
     client.openfan_roles.return_value = [_role(role="pump")]
-    client.poll.return_value = (MagicMock(), [], [])
+    client.poll.return_value = (MagicMock(), [], [], [])
     worker = _PollWorker(socket_path="/tmp/fake.sock")
     worker._ensure_client = MagicMock(return_value=client)
     return worker, client

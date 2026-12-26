@@ -5,6 +5,14 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+### Added
+
+- **Live speeds for fans Ventulus can watch but not control.** Some OEM workstations and
+  servers, power supplies and older liquid coolers report a fan's speed and offer no way to set
+  it. The Hardware page now lists these under **Monitor-only Fans** with their current speed.
+  Before, it only counted them. The support bundle carries them too. Needs a daemon newer than
+  5.8.0.
+
 ## [6.3.0] — 2026-12-26
 
 Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.8.0 is the current daemon

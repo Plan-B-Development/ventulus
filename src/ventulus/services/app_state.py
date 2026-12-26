@@ -21,6 +21,7 @@ from ventulus.api.models import (
     FanReading,
     Freshness,
     HwmonHeader,
+    MonitorFan,
     OpenFanMaintenanceSummary,
     OpenFanRole,
     OpenFanSilentBoardEntry,
@@ -104,6 +105,7 @@ class AppState(QObject):
     status_updated = Signal(DaemonStatus)
     sensors_updated = Signal(list)  # list[SensorReading]
     fans_updated = Signal(list)  # list[FanReading]
+    monitor_fans_updated = Signal(list)  # list[MonitorFan] (DEC-514)
     headers_updated = Signal(list)  # list[HwmonHeader]
     openfan_roles_updated = Signal(list)  # list[OpenFanRole] (`ROLE-f`)
     # `TS-ae`: ask the poll worker to re-read `/hwmon/headers` on its next cycle.
@@ -151,6 +153,9 @@ class AppState(QObject):
         self.daemon_status: DaemonStatus | None = None
         self.sensors: list[SensorReading] = []
         self.fans: list[FanReading] = []
+        #: DEC-514: fans with a speed and no control. Never merged into ``fans``,
+        #: which every picker, alias and control surface reads.
+        self.monitor_fans: list[MonitorFan] = []
         #: The daemon's running poll interval, which every freshness judgement
         #: scales with (`GET /config`, refreshed with the capabilities).
         self.daemon_poll_interval_ms: int = DEFAULT_DAEMON_POLL_INTERVAL_MS
@@ -368,6 +373,10 @@ class AppState(QObject):
         self.fans_updated.emit(fans)
         self._update_warnings()
 
+    def set_monitor_fans(self, fans: list[MonitorFan]) -> None:
+        self.monitor_fans = fans
+        self.monitor_fans_updated.emit(fans)
+
     def set_hwmon_headers(self, headers: list[HwmonHeader]) -> None:
         self.hwmon_headers = headers
         self.headers_updated.emit(headers)
@@ -403,7 +412,7 @@ class AppState(QObject):
         self.daemon_poll_interval_ms = interval_ms
         self._update_warnings()
 
-    def reading_freshness(self, reading: SensorReading | FanReading) -> Freshness:
+    def reading_freshness(self, reading: SensorReading | FanReading | MonitorFan) -> Freshness:
         """A reading's freshness by its own age, at the daemon's cadence.
 
         What a staleness alert or a chart annotation asks: has *this* reading
@@ -411,7 +420,7 @@ class AppState(QObject):
         """
         return reading.freshness_at(self.daemon_poll_interval_ms)
 
-    def display_freshness(self, reading: SensorReading | FanReading) -> Freshness:
+    def display_freshness(self, reading: SensorReading | FanReading | MonitorFan) -> Freshness:
         """The freshness to *show* beside a reading.
 
         As :meth:`reading_freshness`, but never "fresh" while the daemon is not

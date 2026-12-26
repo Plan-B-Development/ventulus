@@ -321,7 +321,7 @@ def _run(tmp_path, answer, *, poll=None, hooks=(), selection=None):
         c,
         runner,
         worker=worker,
-        poll=poll or (lambda: (_status(), [], [SimpleNamespace(id=CPU, rpm=900)])),
+        poll=poll or (lambda: (_status(), [], [SimpleNamespace(id=CPU, rpm=900)], [])),
         cancel_now=cancelled_now.append,
         interrupts=interrupts,
         directory=tmp_path,
@@ -391,7 +391,7 @@ def test_thermal_protection_during_a_run_aborts_it(tmp_path):
     hot = {"on": False}
 
     def poll():
-        return (_status("emergency" if hot["on"] else "normal"), [], [])
+        return (_status("emergency" if hot["on"] else "normal"), [], [], [])
 
     def heat(runner, _interrupts):
         if runner.active_slot == "characterization" and runner.step_phase == "running":
@@ -429,7 +429,7 @@ def test_a_probe_is_sent_with_the_acknowledgement_only_for_an_acknowledged_heade
         c,
         runner,
         worker=FakeWorker(answer),
-        poll=lambda: (_status(), [], []),
+        poll=lambda: (_status(), [], [], []),
         cancel_now=lambda _s: None,
         interrupts=Interrupts(),
         directory=tmp_path,

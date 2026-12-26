@@ -152,7 +152,7 @@ class FakeDaemonClient:
     def poll(self) -> tuple:
         self._record("poll")
         self._maybe_raise("poll")
-        return self.status(), self.sensors(), self.fans()
+        return self.status(), self.sensors(), self.fans(), []
 
     def hwmon_headers(self) -> list:
         self._record("hwmon_headers")

@@ -198,7 +198,7 @@ def _client(status: DaemonStatus | None = None) -> MagicMock:
     client.get_daemon_config.return_value = DaemonConfig(
         keys=[DaemonConfigKey(key="polling.poll_interval_ms", value=3000, running_value=3000)]
     )
-    client.poll.return_value = (status or DaemonStatus(overall_status="ok"), [], [])
+    client.poll.return_value = (status or DaemonStatus(overall_status="ok"), [], [], [])
     return client
 
 
@@ -239,7 +239,7 @@ class TestPollWorker:
         worker.poll()  # the capabilities cycle
         worker.poll()  # an ordinary one
         client.capabilities.reset_mock()
-        client.poll.return_value = (second, [], [])
+        client.poll.return_value = (second, [], [], [])
         worker.poll()  # sees the restart
         worker.poll()  # re-reads what a reconnect would
         return restarted, client

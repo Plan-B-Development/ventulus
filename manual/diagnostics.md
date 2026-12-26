@@ -425,6 +425,19 @@ it, and keeps **Calibrate OpenFan Channel…** off it. **CPU fan** keeps it at o
 the CPU-fan floor in the active profile, but identification still stops it. The other
 roles change only the name shown.
 
+#### Monitor-only fans
+
+*Monitor-only Fans* lists the fans whose speed the driver reports but cannot set, with each
+one's live speed. Many OEM workstations and servers, some power supplies and older liquid
+coolers have only these. They cannot be added to a profile: the machine's own firmware runs
+them. **0 RPM** means a stopped fan or an empty connector, **No reading** means the driver
+returned nothing, and **stale** marks a speed that has stopped updating.
+
+The list appears when the daemon reports at least one such fan, which needs a daemon newer
+than 5.8.0. Fans read through `asus_wmi_sensors` are left out, because frequent reads can stop
+fans on some of those boards. If you load a sensor driver later, press **Rescan
+Hardware** in the footer.
+
 #### Labels from the nct6687d driver on a non-MSI board
 
 The out-of-tree nct6687d driver gives MSI's fan names (`CPU Fan`, `Pump Fan`,

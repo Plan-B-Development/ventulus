@@ -258,6 +258,7 @@ def _poll(worker, client, *, verify_active: bool) -> None:
         DaemonStatus(overall_status="ok", verify_active=verify_active),
         [],
         [],
+        [],
     )
     worker.poll()
 

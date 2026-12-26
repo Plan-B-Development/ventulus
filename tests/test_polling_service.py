@@ -47,6 +47,7 @@ def _make_mock_client() -> MagicMock:
         DaemonStatus(overall_status="ok"),
         [SensorReading(id="cpu", value_c=45.0, age_ms=100)],
         [FanReading(id="fan0", rpm=1200, age_ms=100)],
+        [],
     )
     client.status.return_value = DaemonStatus(overall_status="ok")
     client.sensors.return_value = [SensorReading(id="cpu", value_c=45.0, age_ms=100)]
@@ -1076,7 +1077,7 @@ def _status(active_id: str | None, *, has: bool | None = True) -> DaemonStatus:
 
 
 def _set_poll_status(client: MagicMock, status: DaemonStatus) -> None:
-    client.poll.return_value = (status, [], [])
+    client.poll.return_value = (status, [], [], [])
 
 
 class TestHeadersFollowTheActiveProfile:

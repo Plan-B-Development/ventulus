@@ -95,6 +95,9 @@ DAEMON_FEATURE_MINIMUMS: MappingProxyType[str, str] = MappingProxyType(
         # DEC-489, control.curve_hysteresis. A curve's own falling-temperature
         # deadband width. The release process confirms the version.
         "curve_hysteresis": "4.2.0",
+        # DEC-514, control.monitor_fans. Live speeds of monitor-only fans on
+        # `/poll`. The release process confirms the version.
+        "monitor_fans": "5.9.0",
         # DEC-442, control.canonical_chip_names. Chip names and ids survive the
         # it87 v2.0 board-suffix rename. Shipped in daemon 3.0.0.
         "canonical_chip_names": "3.0.0",
@@ -170,6 +173,7 @@ DAEMON_FEATURE_CAPABILITY_FLAGS: MappingProxyType[str, str] = MappingProxyType(
         "openfan_firmware_write": "openfan_firmware_write",
         "openfan_firmware_silent_update": "openfan_firmware_silent_update",
         "curve_hysteresis": "curve_hysteresis",
+        "monitor_fans": "monitor_fans",
         "canonical_chip_names": "canonical_chip_names",
         "cooling_failure_detection": "cooling_failure_detection",
         "pwm_verification_records": "pwm_verification_records",
@@ -205,6 +209,7 @@ DAEMON_FEATURE_LABELS: MappingProxyType[str, str] = MappingProxyType(
         "openfan_firmware_write": "writing the OpenFAN firmware itself",
         "openfan_firmware_silent_update": "updating an OpenFAN board that does not answer",
         "curve_hysteresis": "a per-curve slow-down band",
+        "monitor_fans": "live speeds of monitor-only fans",
         "canonical_chip_names": "keeping fan ids across an it87 v2.0 driver rebuild",
         "settled_diagnostic_evidence": "settling-aware sweep and tach-pairing results",
         "cooling_failure_detection": "the coolant limit and pump stall protection",

@@ -434,6 +434,9 @@ class ControlCapability:
     #: daemon stores the field (profiles are saved losslessly) and silently runs
     #: its fixed default, so an ungated editor would show a band nothing applies.
     curve_hysteresis: bool = False
+    #: DEC-514: ``/poll`` carries ``monitor_fans[]``, the live speed of fans that
+    #: have no control. An older daemon only names them on ``/inventory/hwmon``.
+    monitor_fans: bool = False
     #: DEC-442: every hwmon chip name and id is canonical — the it87 v2.0 board
     #: suffix is stripped where the daemon reads it and in the state it saved
     #: before — so a driver rebuild no longer changes any fan header's id. Gates
@@ -1177,6 +1180,26 @@ class FanReading:
         if self.last_commanded_pwm is not None:
             return self.last_commanded_pwm, True
         return None, False
+
+
+@dataclass
+class MonitorFan:
+    """One entry of ``GET /poll`` ``monitor_fans[]`` (DEC-514): the live speed of
+    an hwmon ``fanN_input`` with no ``pwmN``.
+
+    Not a :class:`FanReading`, so nothing that offers, names or controls a fan
+    can pick one up by accident. ``rpm`` ``None`` = the last read failed; 0 is a
+    reading.
+    """
+
+    id: str = ""
+    chip_name: str = ""
+    label: str = ""
+    rpm: int | None = None
+    age_ms: int = 0
+
+    def freshness_at(self, poll_interval_ms: int) -> Freshness:
+        return freshness_for_age(self.age_ms, poll_interval_ms)
 
 
 # ---------------------------------------------------------------------------
@@ -2872,6 +2895,18 @@ def parse_fans(data: dict) -> list[FanReading]:
     # `_filter_fields(FanReading, non_dict)` raises AttributeError, which the poll
     # worker's except clause does not catch, freezing the fan table on every poll.
     return [FanReading(**_filter_fields(FanReading, s)) for s in fans if isinstance(s, dict)]
+
+
+def parse_monitor_fans(data: dict) -> list[MonitorFan]:
+    """``monitor_fans`` from a ``/poll`` body; empty from a daemon without it.
+
+    Lenient where ``parse_fans`` raises: a display-only list must not fail the
+    poll that also carries every control reading.
+    """
+    fans = data.get("monitor_fans")
+    if not isinstance(fans, list):
+        return []
+    return [MonitorFan(**_filter_fields(MonitorFan, f)) for f in fans if isinstance(f, dict)]
 
 
 def parse_hwmon_headers(data: dict) -> list[HwmonHeader]:

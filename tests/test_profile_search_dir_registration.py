@@ -152,7 +152,7 @@ class TestRegistrationRunsInWorkerPollCycle:
         client.capabilities.return_value = Capabilities(daemon_version="1.5.0")
         client.hwmon_headers.return_value = []
         client.active_profile.return_value = ActiveProfileInfo(active=False)
-        client.poll.return_value = (MagicMock(), [], [])
+        client.poll.return_value = (MagicMock(), [], [], [])
 
         monkeypatch.setattr(worker, "_ensure_client", lambda: client)
 
@@ -173,7 +173,7 @@ class TestRegistrationRunsInWorkerPollCycle:
         client.capabilities.return_value = Capabilities(daemon_version="1.5.0")
         client.hwmon_headers.return_value = []
         client.active_profile.return_value = ActiveProfileInfo(active=False)
-        client.poll.return_value = (MagicMock(), [], [])
+        client.poll.return_value = (MagicMock(), [], [], [])
 
         monkeypatch.setattr(worker, "_ensure_client", lambda: client)
 
@@ -200,7 +200,7 @@ class TestRegistrationRunsInWorkerPollCycle:
         client.status.side_effect = None
         client.sensors.side_effect = None
         client.fans.side_effect = None
-        client.poll.return_value = (MagicMock(), [], [])
+        client.poll.return_value = (MagicMock(), [], [], [])
 
         # Step through enough cycles to cover the exponential backoff skip,
         # the recovery poll (which resets _poll_count to 0), and the next

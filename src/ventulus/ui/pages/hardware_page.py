@@ -85,6 +85,7 @@ from ventulus.services.header_role_view import (
     role_editable,
 )
 from ventulus.services.header_role_writes import WRITE_ERRORS, apply_role_writes
+from ventulus.services.monitor_fan_view import build_monitor_fan_rows
 from ventulus.services.openfan_calibration_view import build_channel_options
 from ventulus.services.openfan_firmware_view import channel_lines
 from ventulus.services.openfan_role_view import (
@@ -333,6 +334,11 @@ class HardwarePage(QWidget):
         # the capabilities interval, not the 1 Hz poll.
         if self._state is not None:
             self._state.fans_updated.connect(self._refresh_cooling_section)
+            # DEC-514: also on a lost connection, which stops the polls that
+            # would otherwise mark a speed stale.
+            self._state.monitor_fans_updated.connect(self._refresh_monitor_fans)
+            self._state.capabilities_updated.connect(self._refresh_monitor_fans)
+            self._state.connection_changed.connect(self._refresh_monitor_fans)
             self._state.headers_updated.connect(self._refresh_cooling_section)
             self._state.headers_updated.connect(self._on_headers_for_readiness)
             self._state.headers_updated.connect(self._expire_role_outcome)
@@ -623,6 +629,36 @@ class HardwarePage(QWidget):
         self._openfan_box.setVisible(False)
         v.addWidget(self._openfan_box)
 
+        # DEC-514: fans the driver reports and cannot set. Hidden unless the
+        # daemon publishes at least one.
+        self._monitor_box = QWidget(card)
+        self._monitor_box.setObjectName("Hardware_Box_monitorFans")
+        monitor_layout = QVBoxLayout(self._monitor_box)
+        monitor_layout.setContentsMargins(0, 6, 0, 0)
+        monitor_layout.setSpacing(6)
+        monitor_heading = QLabel("Monitor-only Fans", self._monitor_box)
+        monitor_heading.setObjectName("Hardware_Label_monitorFansHeading")
+        monitor_heading.setProperty("class", "CardMeta")
+        monitor_layout.addWidget(monitor_heading)
+        monitor_note = QLabel(
+            "The driver reports these speeds but has no way to set them, so they "
+            "cannot be added to a profile. 0 RPM means a stopped fan or an empty "
+            "connector.",
+            self._monitor_box,
+        )
+        monitor_note.setObjectName("Hardware_Label_monitorFansNote")
+        monitor_note.setProperty("class", "CardMeta")
+        monitor_note.setWordWrap(True)
+        monitor_layout.addWidget(monitor_note)
+        self._monitor_rows = QWidget(self._monitor_box)
+        self._monitor_rows_layout = QVBoxLayout(self._monitor_rows)
+        self._monitor_rows_layout.setContentsMargins(0, 0, 0, 0)
+        self._monitor_rows_layout.setSpacing(4)
+        monitor_layout.addWidget(self._monitor_rows)
+        self._monitor_values: dict[tuple[str, str, str], QLabel] = {}
+        self._monitor_box.setVisible(False)
+        v.addWidget(self._monitor_box)
+
         self._cooling_empty = QLabel("", card)
         self._cooling_empty.setObjectName("Hardware_Label_coolingEmpty")
         self._cooling_empty.setProperty("class", "CardMeta")
@@ -632,6 +668,7 @@ class HardwarePage(QWidget):
 
         self._cooling_card = card
         self._refresh_cooling_section()
+        self._refresh_monitor_fans()
         return card
 
     def _build_diagnostics_card(self) -> QWidget:
@@ -844,6 +881,54 @@ class HardwarePage(QWidget):
             self._cooling_empty.setVisible(False)
 
         self._sync_diagnostic_enablement()
+
+    def _refresh_monitor_fans(self, *_args) -> None:
+        """Re-render the Monitor-only Fans list (DEC-514).
+
+        The labels are kept while the same fans are listed; only a change of fan
+        or name rebuilds them.
+        """
+        if not hasattr(self, "_monitor_box"):
+            return
+        state = self._state
+        rows = (
+            build_monitor_fan_rows(
+                state.monitor_fans,
+                capabilities=self._capabilities(),
+                freshness=state.display_freshness,
+                board_names=state.board_channel_names,
+            )
+            if state is not None
+            else []
+        )
+        self._monitor_box.setVisible(bool(rows))
+        keys = [(r.fan_id, r.name, r.chip) for r in rows]
+        if keys != list(self._monitor_values):
+            while self._monitor_rows_layout.count():
+                if (old := self._monitor_rows_layout.takeAt(0).widget()) is not None:
+                    # Detached first, as in `_refresh_openfan_roles`.
+                    old.setParent(None)
+                    old.deleteLater()
+            self._monitor_values = {}
+            for index, (key, row) in enumerate(zip(keys, rows, strict=True)):
+                line = QWidget(self._monitor_rows)
+                line.setObjectName(f"Hardware_Row_monitorFan_{index}")
+                h = QHBoxLayout(line)
+                h.setContentsMargins(0, 0, 0, 0)
+                h.setSpacing(8)
+                name = QLabel(f"{row.name} · {row.chip}", line)
+                name.setObjectName(f"Hardware_Label_monitorFanName_{index}")
+                name.setTextFormat(Qt.TextFormat.PlainText)
+                name.setToolTip(row.fan_id)
+                h.addWidget(name, 1)
+                value = QLabel("", line)
+                value.setObjectName(f"Hardware_Label_monitorFanValue_{index}")
+                h.addWidget(value)
+                self._monitor_rows_layout.addWidget(line)
+                self._monitor_values[key] = value
+        for key, row in zip(keys, rows, strict=True):
+            self._monitor_values[key].setText(row.value)
+            self._monitor_values[key].setToolTip(row.tooltip)
 
     def _refresh_openfan_roles(self, *_args) -> None:
         """Re-render the OpenFan Channels list (`ROLE-f`).
