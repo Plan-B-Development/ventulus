@@ -54,7 +54,7 @@ fingerprint it shows you is this one:
 
 ```bash
 # 1. trust the signing key
-curl -fsSL https://raw.githubusercontent.com/Plan-B-Development/pacman-repo/main/keys/ventulus.gpg \
+curl -fsSL --retry 5 https://plan-b-development.github.io/pacman-repo/ventulus.gpg \
   | sudo pacman-key --add -
 sudo pacman-key --lsign-key 4AAD6D2DE40D0D10773BF770BC27C5EB2831FCDA
 
@@ -90,9 +90,9 @@ Manjaro is not supported, by the script or by hand: the GUI package installs int
 the Python version current Arch ships, and Manjaro's can lag behind it.
 
 ```bash
-curl -fsSLO https://github.com/Plan-B-Development/pacman-repo/releases/download/repo/bootstrap.sh
-curl -fsSLO https://github.com/Plan-B-Development/pacman-repo/releases/download/repo/bootstrap.sh.sig
-curl -fsSL https://raw.githubusercontent.com/Plan-B-Development/pacman-repo/main/keys/ventulus.gpg | gpg --import
+curl -fsSLO --retry 5 https://github.com/Plan-B-Development/pacman-repo/releases/download/repo/bootstrap.sh
+curl -fsSLO --retry 5 https://github.com/Plan-B-Development/pacman-repo/releases/download/repo/bootstrap.sh.sig
+curl -fsSL --retry 5 https://plan-b-development.github.io/pacman-repo/ventulus.gpg | gpg --import
 gpg --verify bootstrap.sh.sig bootstrap.sh   # expect 4AAD6D2DE40D0D10773BF770BC27C5EB2831FCDA
 less bootstrap.sh                            # read it — it runs commands as root
 bash ./bootstrap.sh
@@ -109,7 +109,7 @@ One repository serves both.
 # 1. trust the signing key, and check the fingerprint gpg prints
 sudo apt install ca-certificates curl gpg
 sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://raw.githubusercontent.com/Plan-B-Development/pacman-repo/main/keys/ventulus.gpg \
+curl -fsSL --retry 5 https://plan-b-development.github.io/pacman-repo/ventulus.gpg \
   | sudo tee /etc/apt/keyrings/ventulus.asc > /dev/null
 gpg --show-keys /etc/apt/keyrings/ventulus.asc
 
@@ -142,7 +142,7 @@ covers removing the repository.
 Fedora 44 and 45.
 
 ```bash
-curl -fsSL https://plan-b-development.github.io/pacman-repo/ventulus.repo \
+curl -fsSL --retry 5 https://plan-b-development.github.io/pacman-repo/ventulus.repo \
   | sudo tee /etc/yum.repos.d/ventulus.repo
 sudo dnf install ventulus
 sudo systemctl enable --now ventulusd
