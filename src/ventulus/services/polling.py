@@ -102,9 +102,8 @@ class _PollWorker(QObject):
         self._history = history
         # P2-D: dirs already announced to the daemon. Logged at INFO the
         # first time we send a dir (a real state change), DEBUG on later
-        # re-registrations (post-reconnect, daemon may have restarted —
-        # call is still made for safety, but it's almost always a no-op
-        # on the daemon side and shouldn't clutter the journal).
+        # re-registrations, which come with every capability refresh and
+        # reconnect and rarely change anything.
         self._announced_dirs: set[str] = set()
         # DEC-256: shutdown latch. `shutdown()` closed the client, but the 1 Hz
         # timer→poll() connection is QUEUED, so an invocation already sitting in
@@ -236,9 +235,10 @@ class _PollWorker(QObject):
                 # POST /profile/activate accepts GUI-owned profile paths. Runs
                 # on this worker thread to avoid stalling the Qt main loop on
                 # a slow or half-dead daemon (API_TIMEOUT_S = 5s).
-                # Called on every reconnect because the daemon may have
-                # restarted with a stale search-dir list. The endpoint is
-                # additive and deduplicated.
+                # Runs on every capability refresh
+                # (CAPABILITIES_REFRESH_INTERVAL_S) and every reconnect,
+                # because the daemon may have restarted with a stale
+                # search-dir list. The endpoint is additive and deduplicated.
                 self._register_profile_search_dir(client)
 
             if self._hw_diag_refresh_pending:
@@ -436,12 +436,17 @@ class _PollWorker(QObject):
     def _register_profile_search_dir(self, client: DaemonClient) -> None:
         """Tell the daemon where this GUI stores its profiles.
 
-        Called on first poll and on every reconnect (because the daemon may
-        have restarted while we were disconnected and lost its in-memory
-        search-dir list). The first time per process we log at INFO so the
-        registration is visible to operators; subsequent re-registrations
-        log at DEBUG because they are almost always a no-op on the daemon
-        side (the endpoint is additive and deduplicated).
+        Called on first poll, on every capability refresh
+        (``CAPABILITIES_REFRESH_INTERVAL_S``) and on every reconnect (because
+        the daemon may have restarted while we were disconnected and lost its
+        in-memory search-dir list). The first time per process we log at INFO
+        so the registration is visible to operators; repeats log at DEBUG,
+        because the endpoint is additive and deduplicated and they rarely
+        change anything.
+
+        A repeat that changes nothing also writes nothing on a daemon newer
+        than 5.9.0, unless its ``runtime.toml`` has lost the list; up to 5.9.0
+        the daemon rewrote that file every time.
         """
         dir_path = str(profiles_dir())
         try:
