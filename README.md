@@ -2,7 +2,7 @@
 
 *Formerly Control-OFC (`control-ofc-gui`).*
 
-**Latest release:** v6.4.0 — 2026-12-26. Pairs with `ventulusd` ≥ v3.0.0; version numbers carry on from Control-OFC. Individual features gate on newer daemons and say so in the app when one is missing.
+**Latest release:** v6.4.1 — 2026-12-28. Pairs with `ventulusd` ≥ v3.0.0; version numbers carry on from Control-OFC. Individual features gate on newer daemons and say so in the app when one is missing.
 
 Ventulus is a fan control app for Linux desktops. You decide how each group of fans
 should respond to temperature; a background service, [`ventulusd`](https://github.com/Plan-B-Development/ventulusd),

@@ -5,6 +5,17 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+## [6.4.1] — 2026-12-28
+
+Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.9.1 is the current daemon
+release. The app itself behaves as in 6.4.0: with ventulusd 5.9.1, an open GUI no longer makes the
+daemon rewrite its settings file every 5 minutes.
+
+### Documentation
+
+- **Known Limits links to what another service manager must do** to run the daemon without systemd.
+  That setup is untested and not supported.
+
 ## [6.4.0] — 2026-12-26
 
 Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.9.0 is the current daemon
