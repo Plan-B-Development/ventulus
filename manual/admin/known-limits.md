@@ -70,6 +70,9 @@ these is a fault to report unless the page it links to says otherwise.
   service unit, so a daemon you run by hand and then kill leaves its headers as they
   were until a reboot or `sudo ventulus-restore-auto`. The packages also need a
   supported distribution ([Installing](install.md#distributions-that-are-not-supported)).
+  What another service manager would have to do is in the daemon's
+  [User Guide § Running under another service manager](https://github.com/Plan-B-Development/ventulusd/blob/main/docs/USER_GUIDE.md#running-under-another-service-manager);
+  that is untested and not supported.
 
 ---
 
