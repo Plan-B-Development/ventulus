@@ -5,6 +5,11 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+## [6.5.0] — 2026-12-29
+
+Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.10.0 is the current daemon
+release. It finds graphics cards that start late, and the graphics card alert needs it.
+
 ### Added
 
 - **An alert when a fan role is not being controlled.** A role in the running profile that has had
