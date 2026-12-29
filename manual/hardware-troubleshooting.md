@@ -34,6 +34,7 @@ to terms like hwmon, Super I/O or `pwm_enable`?
 | Every fan at full speed, or at about 40 % | ["Fans run at full speed regardless of profile"](#fans-run-at-full-speed-regardless-of-profile) |
 | A fan another program could drive does nothing here | [It worked in another fan-control program](#it-worked-in-another-fan-control-program) |
 | A header shows a generic name such as `pwm2` | [Per-board hwmon header label resolver](#per-board-hwmon-header-label-resolver) |
+| A graphics card, its temperatures or its fan are missing | [A graphics card or its fan is missing](#a-graphics-card-or-its-fan-is-missing) |
 | A GPU fan does not respond | [Intel Arc](#intel-arc-gpus-are-monitor-only), [NVIDIA](#nvidia-gpus-are-monitor-only), or [AMD: *feature_unavailable*](#gpu-fan-control-says-feature_unavailable) |
 
 ## The app cannot reach the daemon
@@ -898,6 +899,26 @@ NVIDIA has two driver worlds, and Ventulus treats both as read-only:
   default** (`[detection] enable_nvidia_telemetry` in the daemon's configuration, plus
   a `/dev/nvidia*` systemd drop-in) and **experimental**: built and tested, but not yet
   verified on NVIDIA hardware. It never writes to the GPU.
+
+## A graphics card or its fan is missing
+
+The card's temperatures are gone, its fan role says *Not controlled*, or an alert says
+**Graphics card … not detected**. Fans that follow a GPU temperature hold their last
+speed meanwhile, so they **do not speed up as the card heats up**.
+
+The daemon keeps looking for graphics cards, so one whose driver starts a little after
+the daemon at boot is picked up within a few seconds, fan control included. If yours is
+not:
+
+1. Click **Rescan Hardware** in the footer.
+2. Check that the driver is running: `lspci -k` should list `amdgpu`, `xe`, `i915`,
+   `nouveau` or `nvidia` as the *Kernel driver in use* for the card. If it does, look for
+   errors with `sudo dmesg | grep -iE 'amdgpu|xe|i915|nouveau|nvidia'`.
+3. **ventulusd 5.9.1 and older** looks for graphics cards only when it starts. Restart
+   it with `sudo systemctl restart ventulusd`. If the card is missing again after most
+   boots, set **Startup delay** to about 5 seconds in Settings, or update the daemon.
+4. **An NVIDIA card with the opt-in telemetry** may need that restart on any version: the
+   service can use only the `/dev/nvidia*` files that existed when it started.
 
 ## "GPU fan control says feature_unavailable"
 

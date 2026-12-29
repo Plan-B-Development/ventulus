@@ -62,9 +62,12 @@ def test_the_two_cases_actually_differ() -> None:
     assert _texts(_diag(module_loaded=True)) != _texts(_diag(module_loaded=False))
 
 
-def test_a_bound_device_produces_no_row() -> None:
+def test_a_bound_and_detected_device_produces_no_row() -> None:
+    """Bound but undetected has its own row: `test_system_state_view.py` (DEC-515)."""
     diag = HardwareDiagnosticsResult(
-        amd_pci_devices=[AmdPciDeviceInfo(pci_bdf="0000:03:00.0", amdgpu_bound=True)],
+        amd_pci_devices=[
+            AmdPciDeviceInfo(pci_bdf="0000:03:00.0", amdgpu_bound=True, hwmon_present=True)
+        ],
         amdgpu_module_loaded=True,
     )
     assert "0000:03:00.0" not in _texts(diag)

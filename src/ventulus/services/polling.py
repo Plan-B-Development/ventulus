@@ -128,6 +128,8 @@ class _PollWorker(QObject):
         # a verify or sweep persists its verdict after it releases the pause.
         self._last_verify_active = False
         self._headers_refresh_next_cycle = False
+        # DEC-515: the daemon's last GPU list revision. `None` = none seen yet.
+        self._last_gpu_revision: int | None = None
 
     def request_hw_diagnostics_refresh(self) -> None:
         """Re-read ``/diagnostics/hardware`` on the next cycle (queued from
@@ -286,6 +288,7 @@ class _PollWorker(QObject):
             self.monitor_fans_ready.emit(monitor_fans)
             self._refresh_headers_if_due(client, status)
             self._note_daemon_identity(status)
+            self._note_gpu_inventory(status)
 
             # Pre-fill history from daemon on first successful poll
             if self._poll_count == 0 and self._history and sensors:
@@ -363,6 +366,21 @@ class _PollWorker(QObject):
             log.info("Daemon restarted (uptime %ss, version %s); re-reading", uptime, version)
             self._caps_refresh_pending = True
             self.daemon_restarted.emit()
+
+    def _note_gpu_inventory(self, status: DaemonStatus) -> None:
+        """Re-read the capabilities when the daemon's GPU list changed (DEC-515).
+
+        A card whose driver came up after the daemon, or one that gained its fan
+        curve, changes what the GUI may offer; the interval refresh would show it
+        up to 300 s late.
+        """
+        revision = status.gpu_inventory_revision
+        if revision is None:
+            return
+        if self._last_gpu_revision is not None and revision != self._last_gpu_revision:
+            log.info("The daemon's graphics cards changed; re-reading capabilities")
+            self._caps_refresh_pending = True
+        self._last_gpu_revision = revision
 
     def _fetch_poll_interval(self, client: DaemonClient, caps: Capabilities) -> None:
         """Learn the daemon's running poll interval, which freshness scales with.

@@ -64,6 +64,14 @@ def next_action_for_warning(warning: dict) -> str | None:
             "Open Hardware → Update OpenFAN Firmware… to follow the update, or for the "
             "recovery steps if it needs them."
         )
+    # DEC-515: a role the daemon is not commanding, and a card it cannot see.
+    if key.startswith("uncontrolled:"):
+        return (
+            "Open Controls to see the role. If its sensor or fan should be there, press "
+            "Rescan Hardware; otherwise give the role another curve or fan."
+        )
+    if key.startswith("gpu_undetected:"):
+        return "Press Rescan Hardware to make the daemon look again now."
     if key.startswith("sensor_stale") or source == "sensor":
         return (
             "Sensor data is stale. Check the daemon connection, then the Hardware page — "

@@ -715,6 +715,19 @@ class SkippedControl:
     control_name: str = ""
     reason: str = ""
     skipped_for_ms: int = 0
+    #: The sensor ids its curve reads that had no reading (DEC-515). Omitted when
+    #: there are none, and absent on daemon 5.9.1 and older → [].
+    missing_sensors: list[str] = field(default_factory=list)
+
+
+@dataclass
+class UndetectedGpu:
+    """A graphics card with its driver bound that the daemon has not detected
+    (DEC-515). Listed once it has lasted longer than a driver needs to start."""
+
+    pci_bdf: str = ""
+    driver: str = ""
+    undetected_for_ms: int = 0
 
 
 @dataclass
@@ -988,6 +1001,11 @@ class DaemonStatus:
     # controller does and no update runs. `None` otherwise, and on an older
     # daemon.
     openfan_silent_board: OpenFanSilentBoardEntry | None = None
+    # DEC-515: changes when the detected GPUs do, so the poll worker re-reads the
+    # capabilities. `None` on daemon 5.9.1 and older, which detects once.
+    gpu_inventory_revision: int | None = None
+    # DEC-515: omitted when empty, absent on an older daemon → [].
+    undetected_gpus: list[UndetectedGpu] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -2697,7 +2715,7 @@ def parse_status(data: dict) -> DaemonStatus:
         # default to [] either way, so an older daemon simply reports nothing
         # skipped rather than the GUI having to know its version.
         skipped_controls=[
-            SkippedControl(**_filter_fields(SkippedControl, e))
+            _parse_skipped_control(e)
             for e in data.get("skipped_controls", [])
             if isinstance(e, dict)
         ],
@@ -2766,7 +2784,21 @@ def parse_status(data: dict) -> DaemonStatus:
         openfan_maintenance=_parse_openfan_maintenance_summary(data.get("openfan_maintenance")),
         # DEC-484: omitted when there is none, absent on an older daemon → None.
         openfan_silent_board=_parse_openfan_silent_board_entry(data.get("openfan_silent_board")),
+        gpu_inventory_revision=_opt_int(data.get("gpu_inventory_revision")),
+        undetected_gpus=[
+            UndetectedGpu(**_filter_fields(UndetectedGpu, e))
+            for e in _wire_list(data, "undetected_gpus")
+            if isinstance(e, dict)
+        ],
     )
+
+
+def _parse_skipped_control(data: dict) -> SkippedControl:
+    entry = SkippedControl(**_filter_fields(SkippedControl, data))
+    entry.missing_sensors = [s for s in _wire_list(data, "missing_sensors") if isinstance(s, str)]
+    # Compared with a threshold on the poll path; a malformed value reads as "just now".
+    entry.skipped_for_ms = _opt_int(data.get("skipped_for_ms")) or 0
+    return entry
 
 
 def _wire_list(data: dict, key: str) -> list:

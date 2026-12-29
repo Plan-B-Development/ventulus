@@ -5,6 +5,20 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+### Added
+
+- **An alert when a fan role is not being controlled.** A role in the running profile that has had
+  nothing driving its fans for about 10 seconds now raises a warning that names the role. Before,
+  only its card on the Controls page said so. With a daemon newer than 5.9.1 the alert also names
+  the sensor that is missing.
+- **An alert when a graphics card is present but not detected**, with what to do about it. Needs a
+  daemon newer than 5.9.1. System State shows a row for such an AMD card with any daemon.
+
+### Fixed
+
+- **A graphics card found after startup shows up at once**, its fan controls included, instead of up
+  to 5 minutes later. Needs a daemon newer than 5.9.1, which is what finds the card.
+
 ## [6.4.1] — 2026-12-28
 
 Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.9.1 is the current daemon

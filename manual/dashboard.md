@@ -247,6 +247,12 @@ daemon answers by running it at full speed) is an error alert naming the pump. T
 **cooling advisory** (the CPU held at its ceiling for a minute with every fan and pump running
 slowly) is a warning that forces nothing. Both appear in the Logs page's alert bar.
 
+So do two warnings about control that is not happening. **Fan role '…' is not
+controlled** appears when a role in the running profile has gone about 10 seconds with
+nothing driving its fans, and names the sensor it is missing. **Graphics card … not
+detected** appears when a card's driver is loaded but the daemon cannot see the card; see
+[A graphics card or its fan is missing](hardware-troubleshooting.md#a-graphics-card-or-its-fan-is-missing).
+
 ## Disconnected / no hardware states
 
 If the daemon is not reachable, the Dashboard shows a disconnected overlay with a

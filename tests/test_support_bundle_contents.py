@@ -20,6 +20,7 @@ from ventulus.api.models import (
     ReadinessRollup,
     SkippedControl,
     UnavailableSensor,
+    UndetectedGpu,
     parse_fans,
 )
 from ventulus.services.app_state import AppState
@@ -164,9 +165,14 @@ def _service() -> DiagnosticsService:
             ],
             skipped_controls=[
                 SkippedControl(
-                    control_id="ctl-1", control_name=_USER_TEXT, reason="sensor_unavailable"
+                    control_id="ctl-1",
+                    control_name=_USER_TEXT,
+                    reason="sensor_unavailable",
+                    missing_sensors=["hwmon:amdgpu:0000:03:00.0:edge"],
                 )
             ],
+            gpu_inventory_revision=2,
+            undetected_gpus=[UndetectedGpu("0000:03:00.0", "amdgpu", 31000)],
         )
     )
     state.set_fans(
@@ -240,7 +246,16 @@ def test_the_bundle_carries_the_new_sections(monkeypatch):
         {"id": "hwmon:ath12k:t1", "reason": "enodata", "unavailable_for_ms": 0}
     ]
     assert status["skipped_controls"] == [
-        {"control_id": "ctl-1", "reason": "sensor_unavailable", "skipped_for_ms": 0}
+        {
+            "control_id": "ctl-1",
+            "reason": "sensor_unavailable",
+            "skipped_for_ms": 0,
+            "missing_sensors": ["hwmon:amdgpu:0000:03:00.0:edge"],
+        }
+    ]
+    assert status["gpu_inventory_revision"] == 2
+    assert status["undetected_gpus"] == [
+        {"pci_bdf": "0000:03:00.0", "driver": "amdgpu", "undetected_for_ms": 31000}
     ]
 
 

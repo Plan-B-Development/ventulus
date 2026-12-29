@@ -884,7 +884,12 @@ verbatim daemon prose that can run to several lines.
 
 `skipped_controls` (omitted when empty) lists
 logical controls the daemon's profile engine **cannot resolve**, and is therefore not commanding at
-all. Each entry is `{control_id, control_name, reason, skipped_for_ms}`.
+all. Each entry is `{control_id, control_name, reason, missing_sensors?, skipped_for_ms}`.
+
+`missing_sensors` (daemon newer than 5.9.1, omitted when empty) lists the ids of the sensors the
+control's curve reads, directly or through a Mix, that had no reading when the control was listed.
+It is empty for a Sync (its target is listed itself), for `curve_not_found` and for
+`backend_unavailable`.
 
 A skipped control's fans **hold their last commanded duty** (a skip never lowers a fan, DEC-269),
 so the symptom is a fan that has quietly stopped responding. The exception is `backend_unavailable`
@@ -928,7 +933,8 @@ must restore it when the override lapses, not discard it.
 
 The GUI consumes this **display-only**: it never writes PWM (DEC-165), so there is nothing for it to
 do beyond telling the user. The Controls page reconciles `skipped_controls[]` each poll and paints a
-**"Not controlled"** chip on the affected card, with the reason in its tooltip. (The reference GUI
+**"Not controlled"** chip on the affected card, with the reason in its tooltip. A control listed for
+10 s also raises a warning alert naming the role and its missing sensors (DEC-515). (The reference GUI
 also shows a live output figure on the card, fed from `control_outputs[]` below, so a skip chip and
 an output figure co-exist there. **A client
 showing an output must drop it to "unknown" when the daemon stops reporting that control**, exactly
@@ -1090,6 +1096,23 @@ capability `control.openfan_firmware_maintenance`, and `openfan_silent_board` wi
   nothing, and forgets the evidence for a node that has gone or changed; a controller answering on
   a node (an adoption, a reconnect or a hand-back there) drops that node's evidence at once.
   While an update runs, `openfan_link` reads `maintenance` even when no controller is adopted.
+
+#### `gpu_inventory_revision` and `undetected_gpus` (DEC-515, daemon newer than 5.9.1)
+
+The daemon looks for graphics cards for as long as it runs: every 5 s, and at once on
+`POST /hwmon/rescan`. A card whose driver came up after the daemon, or an AMD card that gained its
+`fan_curve` after it was first seen, reaches `/capabilities`, `/diagnostics/hardware`, `/fans`,
+`/sensors` and the profile engine with no restart. A known card is never removed. Up to 5.9.1 the
+daemon looked once, at startup.
+
+- **`gpu_inventory_revision`** (int, always sent) goes up each time the detected cards change. A
+  client that sees a new value re-reads `/capabilities` and `/diagnostics/hardware`. Compare it for
+  change only: it starts again when the daemon restarts. Absent on an older daemon.
+- **`undetected_gpus`** (omitted when empty) lists `{pci_bdf, driver, undetected_for_ms}` for a card
+  whose driver has been bound for 30 s without the daemon detecting it, so its temperatures and fan
+  are unavailable. `driver` is `amdgpu`, or `nvidia` while NVML telemetry is on. `i915`, `xe` and
+  `nouveau` register nothing for some cards, so they are never listed. The GUI raises a warning
+  alert per entry, and the daemon logs one WARN.
 
 **The `openfan` subsystem entry** reports the update in place of the poll's freshness: `warn`
 naming the stage while a run holds the controller, `crit` once a stage has overrun its time limit
@@ -2031,7 +2054,8 @@ Optional fields from DEC-119. All use
   `/sys/bus/pci/devices` **independently of hwmon**. Each entry has
   `pci_bdf`, `pci_device_id`, `driver: str | None` (bound driver basename,
   e.g. `"amdgpu"` / `"vfio-pci"`, or absent when unbound), `amdgpu_bound:
-  bool`, and `hwmon_present: bool`. This is the only place a GPU whose
+  bool`, and `hwmon_present: bool` (the daemon has detected the card: `amdgpu_bound` without it is
+  a card whose driver came up but whose sensors and fan are unavailable). This is the only place a GPU whose
   `amdgpu` driver failed to bind (blacklist, KMS failure, passthrough)
   appears. Such a device produces no hwmon node, so the `gpu` field is
   absent (it is omitted, never sent as `null`). Omitted (→ `[]`) when no AMD VGA device exists.
@@ -3686,10 +3710,12 @@ restart, say) and shows the daemon's message, keeping the button.
     refetch.
   - Daemon side effect: flags the sensor polling loop to rebuild its cached
     descriptor set on the next tick (DEC-133), so newly loaded sensor chips
-    appear through normal polling within ~2 s. Does **not** replace the
+    appear through normal polling within ~2 s. Also looks for graphics cards at once
+    (DEC-515, daemon newer than 5.9.1). Does **not** replace the
     running PWM controller: new hwmon fan-control hardware still requires a
-    daemon restart; the GUI repeats this caveat in the result line. (The
-    OpenFAN controller is the exception, and has its own route below.)
+    daemon restart; the GUI repeats this caveat in the result line. (Graphics
+    cards and the OpenFAN controller are the exceptions; the controller has its own
+    route below.)
 
 ### OpenFAN roles (daemon ≥ 3.5.0)
 - `GET /fans/openfan/roles`: gated on `control.openfan_header_roles`.
@@ -4163,7 +4189,8 @@ each rule apply to any client.
 - **Primary data (sensors/fans/status):** 1 Hz via `GET /poll` (combined batch endpoint)
 - **Capabilities/headers:** startup, on reconnect, every `CAPABILITIES_REFRESH_INTERVAL_S`
   (300 s, DEC-146), and on the next cycle after `/status` shows the daemon restarted while the
-  GUI stayed connected (`uptime_seconds` went down, or `daemon_version` changed). Each capabilities
+  GUI stayed connected (`uptime_seconds` went down, or `daemon_version` changed) or its graphics
+  cards changed (`gpu_inventory_revision`, DEC-515). Each capabilities
   fetch also re-reads `GET /config` for the running `polling.poll_interval_ms` (which sets the
   GUI's freshness thresholds) and `GET /diagnostics/hardware` (trip points, coolant
   limit), which is fetched again after the GUI changes the coolant limit. `/hwmon/headers` is also re-read within one poll of the active profile

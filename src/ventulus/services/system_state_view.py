@@ -1239,10 +1239,18 @@ def build_safety_gpu_vm(
     # cannot distinguish "module blacklisted or missing" from "module loaded but
     # the bind failed" — which are different problems with different fixes.
     for dev in diag.amd_pci_devices:
-        if dev.amdgpu_bound:
+        if dev.amdgpu_bound and dev.hwmon_present:
             continue
         driver = dev.driver or "none"
-        if diag.amdgpu_module_loaded:
+        if dev.amdgpu_bound:
+            # DEC-515: the driver may have come up after the daemon, which up to
+            # 5.9.1 looked for cards only once, at its own start.
+            detail = (
+                "amdgpu is bound, but the daemon has not detected this card, so its "
+                "temperatures and fan are unavailable. If this stays, restart the ventulusd "
+                "service and check the kernel log for amdgpu errors"
+            )
+        elif diag.amdgpu_module_loaded:
             detail = (
                 f"amdgpu is loaded but NOT bound to this device (driver: {driver}) — bind failure"
             )

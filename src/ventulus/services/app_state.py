@@ -36,6 +36,11 @@ from ventulus.knowledge.sensor_knowledge import (
     sensor_display_name,
 )
 from ventulus.services.alerts import AlertCondition, AlertLedger
+from ventulus.services.control_watch import (
+    missing_sensor_name,
+    uncontrolled_role_alert,
+    undetected_gpu_alert,
+)
 from ventulus.services.cooling_watch import advisory_alert, pump_stall_alert, thermal_alert
 from ventulus.services.daemon_features import daemon_supports
 from ventulus.services.fan_names import fallback_fan_name
@@ -762,6 +767,19 @@ class AppState(QObject):
             thermal = thermal_alert(ds.thermal_state, ds.emergency_causes)
             if thermal is not None:
                 watch.append((thermal, "thermal"))
+            # DEC-515: like the thermal state, only while the daemon can be asked.
+            roles = (
+                uncontrolled_role_alert(
+                    entry,
+                    [
+                        missing_sensor_name(sid, self.board_channel_names)
+                        for sid in entry.missing_sensors
+                    ],
+                )
+                for entry in ds.skipped_controls
+            )
+            watch += [(r, "control") for r in roles if r is not None]
+            watch += [(undetected_gpu_alert(g), "gpu") for g in ds.undetected_gpus]
         update_alert = firmware_update_alert(update)
         if update_alert is not None:
             watch.append((update_alert, "openfan"))

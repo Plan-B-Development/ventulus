@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
+
 from ventulus.api.models import (
     DEFAULT_DAEMON_POLL_INTERVAL_MS,
     ActiveProfileInfo,
@@ -267,6 +269,19 @@ class TestPollWorker:
         )
         assert restarted == []
         client.capabilities.assert_not_called()
+
+    @pytest.mark.parametrize(
+        ("first", "second", "re_reads"), [(1, 2, True), (1, 1, False), (None, None, False)]
+    )
+    def test_a_changed_gpu_list_re_reads_capabilities(self, qapp, first, second, re_reads):
+        """DEC-515: a card found after startup changes what the GUI may offer.
+        `None` is a daemon that does not report the list's revision."""
+        restarted, client = self._restart_case(
+            DaemonStatus(gpu_inventory_revision=first),
+            DaemonStatus(gpu_inventory_revision=second),
+        )
+        assert restarted == []
+        assert client.capabilities.called is re_reads
 
     def test_a_header_list_element_of_the_wrong_shape_does_not_stop_polling(self, qapp):
         # Worst case past the parser guard: whatever raises inside the cycle is

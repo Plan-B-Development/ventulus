@@ -956,9 +956,12 @@ class DiagnosticsService(QObject):
                             "control_id": c.control_id,
                             "reason": c.reason,
                             "skipped_for_ms": c.skipped_for_ms,
+                            "missing_sensors": list(c.missing_sensors),
                         }
                         for c in ds.skipped_controls
                     ],
+                    "gpu_inventory_revision": ds.gpu_inventory_revision,
+                    "undetected_gpus": [asdict(g) for g in ds.undetected_gpus],
                 }
             else:
                 missing.append("daemon_status: daemon not connected or not yet polled")

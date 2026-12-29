@@ -1050,7 +1050,8 @@ all of them are needed:
 4. `sudo systemctl daemon-reload && sudo systemctl restart ventulusd`.
 
 With the flag but no drop-in, NVML cannot open the device nodes: the daemon logs
-one line and shows no NVIDIA telemetry.
+one line and shows no NVIDIA telemetry. systemd allows only the nodes that exist when the
+service starts, so if the NVIDIA driver came up later, restart the daemon.
 
 ### Supported (read-only)
 

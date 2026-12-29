@@ -11,6 +11,7 @@ import pytest
 
 from ventulus.api.models import (
     AcpiConflictInfo,
+    AmdPciDeviceInfo,
     BoardInfo,
     GpuDiagnosticsInfo,
     HardwareDiagnosticsResult,
@@ -428,6 +429,21 @@ def test_safety_gpu_vm_kernel_warnings_and_other_gpus():
     assert any("Intel" in label for label in labels)
     assert any("NVIDIA" in label for label in labels)
     assert any("0000:05:00.0" in label for label in labels)  # unbound AMD device
+
+
+@pytest.mark.parametrize("detected", [True, False])
+def test_a_bound_amd_card_gets_a_row_only_while_undetected(detected):
+    """DEC-515: `amdgpu` bound and no hwmon was skipped as healthy, so the page
+    said nothing about a card the daemon could not see."""
+    card = AmdPciDeviceInfo(
+        pci_bdf="0000:03:00.0", driver="amdgpu", amdgpu_bound=True, hwmon_present=detected
+    )
+    rows = build_safety_gpu_vm(_diag(amd_pci_devices=[card], amdgpu_module_loaded=True)).gpu_rows
+    about_card = [r for r in rows if "0000:03:00.0" in r.label]
+    assert bool(about_card) is not detected
+    for row in about_card:
+        assert row.state == "warn"
+        assert "NOT bound" not in row.value
 
 
 def test_registry_chip_tooltip_from_guidance():

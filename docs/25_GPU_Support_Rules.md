@@ -13,6 +13,17 @@ misreported as controlled, or driven when it should not be.
 
 - AMD dGPU sensors report `source: "amd_gpu"` (not `"hwmon"`), which is used for display grouping.
 - GPU identity uses the PCI BDF address (stable across reboots), not the hwmon index.
+- **Cards are looked for while the daemon runs, not once at startup (DEC-515).** The API, the
+  poller and the engine read one shared list (`hwmon/gpu_inventory.rs`); never copy it into a
+  consumer. A scan **updates** a known card as well as adding new ones, because `amdgpu` registers
+  its hwmon device before it creates `gpu_od/fan_ctrl/fan_curve` (`amdgpu_pm_sysfs_init`): a card
+  added once and never updated could stay read-only. A scan never removes a card, and an AMD card
+  whose PCI device id did not read is left out until it does. *(Safety-critical: the id is what
+  keeps an RDNA3/RDNA4 card off the legacy `pwm1` path.)*
+- The crash hand-back record is set up before the engine starts, whatever was detected, because a
+  card found later is written too. *(Safety-critical.)*
+- A scan may list directories, read PCI identity and check that files exist. It must not read
+  `gpu_od` or hwmon values, which can wake a sleeping card.
 - Exactly one fan entity per GPU: the kernel exposes only `fan1_input` (an aggregate
   RPM for all physical fans).
 - Navi 48 (RX 9070 XT / 9070 / 9070 GRE) has PCI device ID `0x7550`, distinguished by

@@ -278,7 +278,8 @@ not on the list.
   reached), with the emergency limit your CPU actually uses, or during a coolant
   emergency the coolant limit that tripped it;
 - a row per AMD discrete GPU: fan control method, overdrive, the
-  `amdgpu.ppfeaturemask` state firmware fan curves need, and the `amdgpu` binding.
+  `amdgpu.ppfeaturemask` state firmware fan curves need, and the `amdgpu` binding. A card
+  whose driver is loaded but which the daemon has not detected has a row saying so.
   **Fan Control: read_only** is the normal state of an RX 7000/9000 card booted without
   `amdgpu.ppfeaturemask`. These are settings you may have chosen on purpose, so they
   can be quietened; change the setting and the row speaks again;
@@ -304,7 +305,8 @@ curve you then set in LACT or CoreCtrl stays, across daemon restarts too.
 
 **Rescan Hardware**, in the footer, asks the daemon to look again for hwmon sensors
 and PWM headers: use it right after loading a sensor driver. New sensors appear within
-a couple of seconds. New fan *headers* need a daemon restart
+a couple of seconds, and a graphics card whose driver started late is found too, its
+fan control included. New fan *headers* need a daemon restart
 (`sudo systemctl restart ventulusd`). An OpenFAN controller is the exception: the same
 button asks the daemon to look for one and adopts it at once, and the result names the
 port it was found on.
