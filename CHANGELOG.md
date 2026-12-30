@@ -5,6 +5,11 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+## [6.5.1] — 2026-12-30
+
+Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.10.1 is the current daemon
+release.
+
 ### Fixed
 
 - **System State no longer reports "no BIOS reclaims" when the daemon could not read them.** While a
