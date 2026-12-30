@@ -576,6 +576,7 @@ The **Interference Monitor** on **System State** counts reclaims per header:
 
 | Reclaim count | Colour | Meaning |
 |---------------|--------|---------|
+| **—** | Grey | The daemon could not read the counts this time, so they are unknown. Press **Refresh** |
 | **0** | Green (OK) | The header is controlled cleanly |
 | **1–9** | Amber (WARN) | Occasional reclaims; control still works, but the firmware is fighting back |
 | **10 or more** | Red (HIGH) | Persistent contention; expect the fan speed to drift even though the daemon keeps writing |

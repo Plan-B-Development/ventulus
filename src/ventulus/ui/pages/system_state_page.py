@@ -791,6 +791,10 @@ class SystemStatePage(QWidget):
             # Keep their dismissals: a header found in manual mode outlives a
             # daemon restart, and its card with it.
             live |= {silence_key(t) for t in stored if is_drift_key(silence_key(t))}
+        if diag.hwmon.enable_revert_counts_unavailable:
+            # The same rule for the reclaim card: this report did not read the
+            # counts, so it cannot say the condition is over.
+            live.add("bios_revert")
         kept = prune(stored, live)
         if kept != stored:
             self._settings_svc.update(dismissed_health_items=kept)

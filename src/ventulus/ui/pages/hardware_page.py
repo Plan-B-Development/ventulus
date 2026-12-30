@@ -800,11 +800,15 @@ class HardwarePage(QWidget):
             if s.value_c is not None
         }
 
-    def _revert_counts(self) -> dict[str, int]:
+    def _revert_counts(self) -> dict[str, int] | None:
+        """Reclaim counts per header, or ``None`` while they are not known: no
+        report yet, or one the daemon sent without its counts (DEC-505)."""
         # Already fetched by the poll worker as part of `/diagnostics/hardware`
         # — read, never re-requested (§19).
         diag = getattr(self._diag, "last_hw_diagnostics", None)
-        return dict(getattr(getattr(diag, "hwmon", None), "enable_revert_counts", {}) or {})
+        if diag is None or diag.hwmon.enable_revert_counts_unavailable:
+            return None
+        return dict(diag.hwmon.enable_revert_counts or {})
 
     def _refresh_cooling_section(self, *_args) -> None:
         """Re-render the cooling section from current AppState.

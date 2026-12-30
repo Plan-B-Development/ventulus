@@ -1089,6 +1089,7 @@ class DiagnosticsService(QObject):
                     "total_headers": hd.hwmon.total_headers,
                     "writable_headers": hd.hwmon.writable_headers,
                     "enable_revert_counts": hd.hwmon.enable_revert_counts,
+                    "enable_revert_counts_unavailable": hd.hwmon.enable_revert_counts_unavailable,
                 },
                 # DEC-500: Secure Boot, lockdown, module.sig_enforce, and the
                 # daemon's verdict on whether unsigned drivers load.

@@ -440,21 +440,29 @@ class HealthCard(ContentSizedCard):
         if vm.board_line:
             summary = f"{summary}  ·  {vm.board_line}"
         self._summary_label.setText(summary)
-        self._rebuild_issue_cards(vm.issue_cards, vm.conditions_hidden_count)
+        self._rebuild_issue_cards(
+            vm.issue_cards,
+            vm.conditions_hidden_count,
+            reclaims_unread=vm.interference.counts_unavailable,
+        )
         self._rebuild_board_notes(vm.board_notes)
 
-    def _rebuild_issue_cards(self, cards, hidden: int = 0) -> None:
+    def _rebuild_issue_cards(
+        self, cards, hidden: int = 0, *, reclaims_unread: bool = False
+    ) -> None:
         _clear_layout(self._issues_layout)
         if not cards:
-            ok = QLabel(
-                "No active conditions — fan control is available."
-                if not hidden
+            if hidden:
                 # Never "all clear" while something is merely hidden. The pill
                 # above still counts the dismissed conditions, so claiming the
                 # machine is healthy here would make the card contradict its own
                 # header — and the pill is the half that is right.
-                else "No conditions shown — every active one is dismissed."
-            )
+                text = "No conditions shown — every active one is dismissed."
+            elif reclaims_unread:
+                text = "No other active conditions — the BIOS reclaim counts could not be read."
+            else:
+                text = "No active conditions — fan control is available."
+            ok = QLabel(text)
             ok.setObjectName("SystemState_Label_noIssues")
             ok.setProperty("class", "CardMeta")
             self._issues_layout.addWidget(ok)
@@ -640,7 +648,12 @@ class InterferenceCard(ContentSizedCard):
                 state=vm.severity_state,
             )
         else:
-            self._gauge.set_value(0.0, center_text="0", caption="REVERTS", state="ok")
+            self._gauge.set_value(
+                0.0,
+                center_text="—" if vm.counts_unavailable else "0",
+                caption="REVERTS",
+                state=vm.severity_state,
+            )
         self._contention_title.setText(vm.title)
         self._header_id_label.setText(vm.header_id or "")
         self._header_id_label.setVisible(bool(vm.header_id))

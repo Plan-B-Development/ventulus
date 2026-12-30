@@ -140,7 +140,7 @@ a problem you have just fixed is still reported.
 
 | Section | What it tells you |
 |---------|-------------------|
-| **System Health Overview** | A pill reading **SYSTEM READY**, or **N ACTION REQUIRED** in amber (red when one is critical), and a summary line: how many PWM headers were found and how many are writable, then your board's vendor, model and BIOS version as the firmware reports them (for example `Gigabyte Technology Co., Ltd. — X870E AORUS MASTER — BIOS F14c`) |
+| **System Health Overview** | A pill reading **SYSTEM READY**, **N ACTION REQUIRED** in amber (red when one is critical), or **RECLAIM COUNTS UNAVAILABLE** in grey (see [Interference Monitor](#hardware-registry-interference-monitor-and-safety--gpu-limits)), and a summary line: how many PWM headers were found and how many are writable, then your board's vendor, model and BIOS version as the firmware reports them (for example `Gigabyte Technology Co., Ltd. — X870E AORUS MASTER — BIOS F14c`) |
 | **Conditions** | One card for each problem the daemon has observed on this machine, with its fix |
 | **Board notes for this hardware** (collapsed) | Documented quirks for your board and chip, with what this machine says about each |
 | **Hardware Registry** | Each detected Super-I/O or sensor chip: status, chip, driver, driver status, whether the driver is in the mainline kernel, and its PWM header count. Hover a row for the chip's known issues |
@@ -260,6 +260,13 @@ header. Once an hour has passed with no reclaim, the warning stands down and the
 reads **Past Interference**, keeping the count as a record. What the counts mean, and
 what to do about them, is in
 [The BIOS keeps taking fan control back](hardware-troubleshooting.md#the-bios-keeps-taking-fan-control-back).
+
+**Reclaim Counts Unavailable**, with a dash in the gauge, means the daemon could not read
+the counts because a motherboard fan write had not finished. It does not mean there were
+no reclaims. If nothing else is wrong, the pill at the top then reads **RECLAIM COUNTS
+UNAVAILABLE** instead of **SYSTEM READY**. Press **Refresh** to read them again; if it
+stays, the `engine` entry under **Daemon Health** on the **Overview** page says whether a
+fan write is stuck.
 
 Below the gauge, the card names any other fan-control program it finds: the
 services of fancontrol, CoolerControl, fan2go, thinkfan and LACT that are running or

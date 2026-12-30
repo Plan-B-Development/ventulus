@@ -5,6 +5,18 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+### Fixed
+
+- **System State no longer reports "no BIOS reclaims" when the daemon could not read them.** While a
+  motherboard fan write is stuck, the daemon sends its hardware report without the reclaim counts,
+  and the GUI showed that as zero: a green **SYSTEM READY** and *No Interference Detected*. The
+  Interference Monitor, the health label, the full report, the Hardware page and the support bundle
+  now say the counts are unavailable.
+- **A dismissed *BIOS/EC reclaiming fan control* card stays dismissed** when one report arrives
+  without the counts. Before, that report deleted the dismissal for good.
+- **The Hardware page shows a header's BIOS reclaims as *Unknown* until the first hardware report
+  arrives,** instead of *Not observed*.
+
 ## [6.5.0] — 2026-12-29
 
 Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.10.0 is the current daemon

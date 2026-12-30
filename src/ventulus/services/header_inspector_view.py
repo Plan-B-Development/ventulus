@@ -305,7 +305,7 @@ def build_header_inspector_view(
     reading: FanReading | None = None,
     capabilities: Capabilities | None = None,
     display_name: str = "",
-    enable_revert_count: int = 0,
+    enable_revert_count: int | None = None,
     control_path: ControlPathRecord | None = None,
     board_vendor: str = "",
     stalled: bool = False,
@@ -319,7 +319,8 @@ def build_header_inspector_view(
     ``display_name`` is the caller's resolved name (``AppState`` owns the alias
     ladder, so this module stays Qt-free and never reaches into app state).
     ``enable_revert_count`` comes from ``GET /diagnostics/hardware``, which the
-    poll worker already fetches — no extra request is made for it.
+    poll worker already fetches — no extra request is made for it. ``None`` means
+    the count is not known: no report yet, or one sent without its counts.
     ``board_vendor`` is the DMI vendor, read only for the `BRD-h` label caveat.
     ``stalled`` is ``AppState.stalled_fan_ids`` membership (`TS-bg`), passed by
     :func:`build_header_inspector_views`, which requires the set.
@@ -400,7 +401,7 @@ def build_header_inspector_view(
         # `ALERT-a`: the fan card's warning-tone state (DEC-459), not a stall —
         # what raises the chip's alarm depends on the chip.
         status, status_state = STATUS_DRIVER_ALARM, "warn"
-    elif enable_revert_count > 0 and ownership == OWNER_EXTERNAL:
+    elif enable_revert_count and ownership == OWNER_EXTERNAL:
         # The header was taken back and is currently NOT ours. A historical
         # reclaim we successfully recovered from is not a live problem, which is
         # why both halves are required.
@@ -471,7 +472,9 @@ def build_header_inspector_view(
             )
         )
     else:
-        capability.append(InfoRow("BIOS/EC reclaim", "Not observed"))
+        capability.append(
+            InfoRow("BIOS/EC reclaim", UNKNOWN if enable_revert_count is None else "Not observed")
+        )
 
     # ── Classification and safety (§5) ───────────────────────────────────────
     safety = [
@@ -624,6 +627,8 @@ def build_header_inspector_views(
 
     ``stalled_ids`` is ``AppState.stalled_fan_ids`` (`TS-bg`). Required, so the
     page cannot fall back to the raw ``stall_detected`` by leaving it out.
+    ``enable_revert_counts`` is ``None`` when the counts are not known; a header
+    missing from a dict has none.
     ``name_sources`` maps a header id to its name source; ``board_siv`` and
     ``board_listed`` are the board layout's (see the single-header builder).
 
@@ -635,7 +640,6 @@ def build_header_inspector_views(
     # device's other headers, so it is decided here, over all of them.
     no_hand_back = ryujin_devices_without_pump_hand_back(headers)
     names = display_names or {}
-    reverts = enable_revert_counts or {}
     paths = control_paths or {}
     sources = name_sources or {}
     views = [
@@ -644,7 +648,9 @@ def build_header_inspector_views(
             reading=by_id.get(h.id),
             capabilities=capabilities,
             display_name=names.get(h.id, ""),
-            enable_revert_count=reverts.get(h.id, 0),
+            enable_revert_count=(
+                None if enable_revert_counts is None else enable_revert_counts.get(h.id, 0)
+            ),
             control_path=paths.get(h.id),
             board_vendor=board_vendor,
             stalled=h.id in stalled_ids,

@@ -297,8 +297,8 @@ class InterferenceVM:
     has_contention: bool
     highest_count: int
     header_id: str
-    severity: str  # ok | warn | high
-    severity_state: str  # ok | warn | crit
+    severity: str  # ok | warn | high | unknown
+    severity_state: str  # ok | warn | crit | neutral
     gauge_fraction: float
     title: str
     explanation: str
@@ -313,6 +313,15 @@ class InterferenceVM:
     fan_tools_line: str = ""
     #: The migration guide, offered only when something was found.
     fan_tools_doc_url: str = ""
+    #: The daemon could not read its counts (DEC-505). `has_contention` is False
+    #: then too, but it means "unknown", so nothing may render it as a zero.
+    counts_unavailable: bool = False
+
+    @property
+    def headline_stands(self) -> bool:
+        """The title says something about reclaims that another writer's
+        reading must not replace with "No BIOS/EC Reclaim Detected"."""
+        return self.has_contention or self.counts_unavailable
 
 
 @dataclass(frozen=True)
@@ -398,7 +407,7 @@ class SystemStateVM:
     # contradiction onto this page.
     issues_requiring_attention: int
     issue_count_label: str
-    issue_count_state: str  # ok | warn | crit
+    issue_count_state: str  # ok | warn | crit | neutral
     issue_cards: list[IssueCardVM]
     #: Conditions the user dismissed. Counted in the pill, absent from the list
     #: — this is what lets a reader reconcile the two (DEC-359).
@@ -795,6 +804,24 @@ def build_interference_vm(
     (`ACK-d`), so fingerprinting the raw number would mint a new occurrence on
     every reclaim and the silence would last exactly one tick.
     """
+    if diag.hwmon.enable_revert_counts_unavailable:
+        # Unread, not zero. No silence is offered: this is not an occurrence of
+        # anything, only a reading that is missing until the next report.
+        return InterferenceVM(
+            has_contention=False,
+            highest_count=0,
+            header_id="",
+            severity="unknown",
+            severity_state="neutral",
+            gauge_fraction=0.0,
+            title="Reclaim Counts Unavailable",
+            explanation=(
+                "The daemon could not read its BIOS/EC reclaim counts because a motherboard "
+                "fan write had not finished. This does not mean there were no reclaims. "
+                "Press Refresh to read the counts again."
+            ),
+            counts_unavailable=True,
+        )
     reverts = getattr(diag.hwmon, "enable_revert_counts", None) or {}
     positive = {k: v for k, v in reverts.items() if v > 0}
     if not positive:
@@ -1420,7 +1447,12 @@ def build_system_state_vm(
         diag, pwm_control_verified=pwm_control_verified, duty_drift=duty_drift
     )
     n = len(problems)
-    if n == 0:
+    if n == 0 and diag.hwmon.enable_revert_counts_unavailable:
+        # A reclaim is one of the problems counted above, and it could not be
+        # looked for, so "ready" would be a claim nothing measured.
+        issue_count_label = "RECLAIM COUNTS UNAVAILABLE"
+        issue_count_state = "neutral"
+    elif n == 0:
         issue_count_label = "SYSTEM READY"
         issue_count_state = "ok"
     else:
@@ -1452,7 +1484,7 @@ def build_system_state_vm(
             interference,
             corrections_line=line,
             title=interference.title
-            if interference.has_contention
+            if interference.headline_stands
             else "No BIOS/EC Reclaim Detected",
         )
     if fan_tools is not None and (tools_line := fan_tools_line(fan_tools)):
@@ -1463,7 +1495,7 @@ def build_system_state_vm(
             fan_tools_line=tools_line,
             fan_tools_doc_url=MIGRATING_GUIDE_URL if fan_tools.found_anything else "",
             title=interference.title
-            if interference.has_contention or not fan_tools.any_running
+            if interference.headline_stands or not fan_tools.any_running
             else "No BIOS/EC Reclaim Detected",
         )
     return SystemStateVM(

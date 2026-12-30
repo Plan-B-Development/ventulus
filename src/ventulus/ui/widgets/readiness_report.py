@@ -810,6 +810,9 @@ def readiness_verdict(
             return (f"Hardware ready — {headers}", "CriticalChip")
         if state is None or state not in ("", "normal"):
             return (f"Hardware ready — {headers}", "WarningChip")
+        if hw.enable_revert_counts_unavailable:
+            # The page's own answer (SSN-i): not ready, not a problem — unknown.
+            return (f"Reclaim counts unavailable — {headers}", "CardMeta")
         return (f"✓ System ready — {headers}", "SuccessChip")
     n = len(problems)
     phrase = "issue needs" if n == 1 else "issues need"
@@ -1100,6 +1103,11 @@ def build_readiness_report_html(
     if identity:
         out.append(f"<div>Board: {escape(identity)}</div>")
     out.append(f"<div>{header_summary_line(hw)}.</div>")
+    if hw.enable_revert_counts_unavailable:
+        out.append(
+            "<div>The BIOS/EC reclaim counts could not be read, so this report cannot say "
+            "whether the firmware is taking fan control back.</div>"
+        )
 
     # Advisories — board/chip quirks, most-severe first, with the same
     # per-severity colour + icon + word as the inline panel (DEC-158). Shared

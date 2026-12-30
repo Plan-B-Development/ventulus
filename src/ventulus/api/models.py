@@ -1658,6 +1658,10 @@ class HwmonDiagnostics:
     # louder than the evidence supports, and the safe default for a missing
     # measurement is to keep presenting what we do know.
     enable_revert_last_seen_ms: dict[str, int] = field(default_factory=dict)
+    # DEC-505, daemon > 5.5.0: the daemon could not read either map this time,
+    # because a motherboard fan write that has not returned holds them. Both are
+    # then empty and say nothing about reclaims; never read them as "none".
+    enable_revert_counts_unavailable: bool = False
 
 
 @dataclass
@@ -3526,6 +3530,9 @@ def parse_hardware_diagnostics(data: dict) -> HardwareDiagnosticsResult:
         writable_headers=hwmon_raw.get("writable_headers", 0),
         enable_revert_counts=hwmon_raw.get("enable_revert_counts", {}),
         enable_revert_last_seen_ms=hwmon_raw.get("enable_revert_last_seen_ms", {}),
+        enable_revert_counts_unavailable=bool(
+            hwmon_raw.get("enable_revert_counts_unavailable", False)
+        ),
     )
 
     gpu_raw = data.get("gpu")
