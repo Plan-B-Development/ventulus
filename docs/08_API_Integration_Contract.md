@@ -529,7 +529,7 @@ its metadata will not read), so on that subsystem a reading's age is not a fresh
 signal. A client wanting hwmon per-sensor freshness should read `sensors[].age_ms`
 and `unavailable_sensors[]`, which answer it directly.
 
-After daemon 5.11.0 hwmon is read in separate passes (CPU temperatures, coolant temperatures, and
+From daemon 5.12.0 hwmon is read in separate passes (CPU temperatures, coolant temperatures, and
 everything else), so that one hung read cannot hold up the others. The `hwmon` entry's `age_ms` is that
 of the pass that has gone longest without coming back: it can be `crit` while CPU readings arrive on
 time, and it is `never received data` until every pass has come back once. `sensors[].age_ms` counts
@@ -1144,7 +1144,7 @@ Expected fields:
   live and of the other form. It is pinned by the shared oracle
   `tests/fixtures/memory_sensor_ids.json`. The engine applies it to curve `sensor_id`
   lookups (counting its quarantined ids) and to `validate`'s `UNKNOWN_SENSOR` check
-  (live set only); a daemon newer than 5.11.0 applies it wherever § Device ids on USB and
+  (live set only); a daemon ≥ 5.12.0 applies it wherever § Device ids on USB and
   SMBus says. Not a capability: the GUI parses both
   forms. A pre-DEC-492 daemon matches exactly, and `PUT /profiles/{id}` does not reload the
   active profile, so after a downgrade the active profile needs re-activating. A sensor of a USB
@@ -3720,7 +3720,7 @@ restart, say) and shows the daemon's message, keeping the button.
 ### Hwmon rescan
 - `POST /hwmon/rescan`: re-enumerate hwmon devices
   - Response: `{"api_version": N, "headers": [...], "count": N}`, with the same
-    header entry shape as `GET /hwmon/headers`. Since DEC-519 (daemon newer than 5.11.0) it
+    header entry shape as `GET /hwmon/headers`. Since DEC-519 (daemon ≥ 5.12.0) it
     lists, and counts, the running controller's headers whose device is away too, as
     `GET /hwmon/headers` does.
   - Called by the global footer's *Rescan Hardware* action (DEC-147/DEC-208); the
@@ -3736,8 +3736,8 @@ restart, say) and shows the daemon's message, keeping the button.
     daemon restart; the GUI repeats this caveat in the result line. (Graphics
     cards and the OpenFAN controller are the exceptions; the controller has its own
     route below.)
-  - **A header whose device went and came back needs neither** (DEC-518, daemon newer than
-    5.11.0). The daemon checks each header's device once a second, and at once on a rescan,
+  - **A header whose device went and came back needs neither** (DEC-518, daemon ≥
+    5.12.0). The daemon checks each header's device once a second, and at once on a rescan,
     and takes the header up again under the `id` it already had. This response uses that `id`
     too, even where the driver now labels the output differently. While the device is
     away the header stays in `GET /hwmon/headers`, writes to it fail (`write_failing` in
@@ -4025,7 +4025,7 @@ as published and logged once by the daemon.
   repositories by the shared oracle `tests/fixtures/chip_name_canonical.json`.
 
 ## Device ids on USB and SMBus (DEC-519)
-**Contract change in both repos** (daemon newer than 5.11.0). Every hwmon id holds a device
+**Contract change in both repos** (daemon ≥ 5.12.0). Every hwmon id holds a device
 segment (`hwmon:<chip>:<device_id>:…`). On two buses it used to hold a number the kernel
 assigns, so a re-plug or another driver load order gave the same header a new id:
 
@@ -4091,7 +4091,7 @@ All errors use a standard nested envelope:
 ```
 
 Error codes and HTTP statuses:
-- 400 `validation_error` (source: `"validation"`, retryable: false): a malformed request, or a profile that fails daemon-owned validation (DEC-160). Profile validation attaches a structured `details.field_violations: [{field, reason, description, severity}]` array (additive superset; `reason` is UPPER_SNAKE_CASE, e.g. `OUT_OF_RANGE`, `TRIGGER_IDLE_GE_LOAD`, `UNKNOWN_CURVE_REF`, `FLOOR_TOO_LOW` when a control with a pump/CPU member declares `minimum_pct` below the 30% hard pump floor (DEC-162), `PUMP_STOP_FORBIDDEN` when a control with a pump/CPU member declares a non-zero `stop_pct` (a pump must never be configured to stop, DEC-167), and `TOO_MANY_MEMBERS` when its controls hold more than 1024 members together (DEC-519, daemon newer than 5.11.0), and `TOO_MANY_CURVES` / `TOO_MANY_CONTROLS` when a profile exceeds 256 of either. Those two are recursion bounds, not taste limits: Mix/Sync dependency resolution recurses once per link, and a deep but perfectly *acyclic* chain passes the cycle check, so an unbounded one overflowed the daemon's stack. The GUI mirrors all three caps at its parse boundary). All violations are collected before responding; clients map `reason` and must never string-match `description`. **Two 400s are retryable**, both with `error.details.reason: "no_cpu_temperature"`: the stall probe and OpenFAN calibration (both routes) with no fresh CPU temperature, because their rise gate needs one and the next poll may bring it.
+- 400 `validation_error` (source: `"validation"`, retryable: false): a malformed request, or a profile that fails daemon-owned validation (DEC-160). Profile validation attaches a structured `details.field_violations: [{field, reason, description, severity}]` array (additive superset; `reason` is UPPER_SNAKE_CASE, e.g. `OUT_OF_RANGE`, `TRIGGER_IDLE_GE_LOAD`, `UNKNOWN_CURVE_REF`, `FLOOR_TOO_LOW` when a control with a pump/CPU member declares `minimum_pct` below the 30% hard pump floor (DEC-162), `PUMP_STOP_FORBIDDEN` when a control with a pump/CPU member declares a non-zero `stop_pct` (a pump must never be configured to stop, DEC-167), and `TOO_MANY_MEMBERS` when its controls hold more than 1024 members together (DEC-519, daemon ≥ 5.12.0), and `TOO_MANY_CURVES` / `TOO_MANY_CONTROLS` when a profile exceeds 256 of either. Those two are recursion bounds, not taste limits: Mix/Sync dependency resolution recurses once per link, and a deep but perfectly *acyclic* chain passes the cycle check, so an unbounded one overflowed the daemon's stack. The GUI mirrors all three caps at its parse boundary). All violations are collected before responding; clients map `reason` and must never string-match `description`. **Two 400s are retryable**, both with `error.details.reason: "no_cpu_temperature"`: the stall probe and OpenFAN calibration (both routes) with no fresh CPU temperature, because their rise gate needs one and the next poll may bring it.
 - 400 `feature_unavailable` (source: `"validation"`, retryable: false): the endpoint exists and the addressed device exists, but that device does not support the requested operation. Currently surfaced by:
   - the GPU fan verify and reset when the GPU has neither a PMFW `fan_curve` nor legacy `pwm1` write path (DEC-098); and
   - control-path discovery and the stall probe on a header whose discovered `is_writable` is `false`, and the stall probe on one with no tach as well (`error.details.reason` says which). **Not** a profile that binds such a header: the daemon accepts it and never writes the header (§ `GET /hwmon/headers` → `is_writable`).

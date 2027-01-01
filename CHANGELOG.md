@@ -5,11 +5,16 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+## [6.7.0] — 2027-01-01
+
+Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.12.0 is the matching daemon
+release.
+
 ### Added
 
-- **Names, notes, colours and profiles follow a USB cooler, fan hub or SMBus fan chip to its new id.** The
-  next daemon names these devices by the port they are on instead of a number that can change. The app
-  moves what you saved when it connects, and lists it in the **Logs** page. With two identical devices it
+- **Names, notes, colours and profiles follow a USB cooler, fan hub or SMBus fan chip to its new id.**
+  `ventulusd` 5.12.0 names these devices by the port they are on instead of a number that can change. The
+  app moves what you saved when it connects, and lists it in the **Logs** page. With two identical devices it
   cannot tell them apart and moves nothing: pick their fans again.
 
 ### Fixed
