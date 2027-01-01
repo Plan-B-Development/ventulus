@@ -5,8 +5,20 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+### Added
+
+- **Linux 7.5 driver advice.** From that version the kernel's own `nct6683` controls the fans on MSI
+  NCT6687D boards, and its `it87` drives the IT8686E and IT8607E. The chip status, tooltips and
+  board notes follow the running kernel, and [Driver Setup](manual/driver-setup.md) says how to
+  switch from `nct6687d` and what to redo in your profiles. 7.5 was not released when this was written.
+
 ### Changed
 
+- **MSI boards whose system fans ignore Ventulus are told to update `nct6687d`,** to a build from
+  2026-12-28 or later, instead of setting `msi_fan_brute_force=1`. Newer builds ignore that option.
+- **ASRock B850I Lightning WiFi:** `nct6687d` builds from 2026-12-22 control its fans. The notes
+  name the option to try on other ASRock boards whose writes fail.
+- The docs list the Gigabyte X870E EAGLE WIFI7 as a single-chip board, as the it87 project now does.
 - **The Gigabyte driver advice matches the current it87 driver.** Builds from 2026-12-30 avoid the
   ACPI port conflict on most Gigabyte boards, so the app and the docs now say to update the driver
   before setting `ignore_resource_conflict=1`, and which chips can still need it on an older build.

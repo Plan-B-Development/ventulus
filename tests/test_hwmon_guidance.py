@@ -3,7 +3,9 @@
 import pytest
 
 from ventulus.ui.hwmon_guidance import (
+    chip_in_mainline,
     detect_module_conflicts,
+    driver_line,
     format_bound_driver_status,
     format_driver_status,
     lookup_chip_guidance,
@@ -335,36 +337,18 @@ class TestNewVendorQuirks:
             f"expected at least one HIGH polling quirk; got {[q.summary for q in quirks]}"
         )
 
-    def test_msi_x870_brute_force_quirk(self):
-        # The HIGH quirk for MSI X870/B850 7-point-write must mention
-        # `msi_fan_brute_force`. Asserting on `any(...)` rather than a
-        # specific `details[2]` index makes the test robust to detail-
-        # list reordering — what matters is that the workaround is
-        # documented, not which line carries it.
+    def test_msi_alt1_system_fans_point_at_a_driver_update(self):
+        # nct6687d ignores `msi_fan_brute_force` from 2026-12-28 (#228), so no
+        # MSI text may offer the parameter without saying newer builds ignore it.
         quirks = lookup_vendor_quirks("Micro-Star International Co., Ltd.", "nct6687")
-        high_quirks = [q for q in quirks if q.severity == "high"]
-        assert high_quirks, "Expected MSI X870/B850 HIGH quirk to exist"
-        assert any("brute_force" in d for q in high_quirks for d in q.details), (
-            "Expected the HIGH MSI+nct6687 quirk to document the "
-            "`msi_fan_brute_force=1` module parameter as a workaround"
-        )
-
-    def test_msi_brute_force_names_the_nct6683_blacklist_prerequisite(self):
-        # 2026-08-25 (SIO-c): upstream states blacklisting `nct6683` as a
-        # REQUIREMENT for `msi_fan_brute_force` — if nct6683 binds the chip
-        # first, nct6687 never claims it and PWM writes fail with EIO. This
-        # was the literal resolution of Fred78290/nct6687d issue #202. Our
-        # guidance previously gave the modprobe line without the blacklist,
-        # so following it verbatim could silently no-op.
-        quirks = lookup_vendor_quirks("Micro-Star International Co., Ltd.", "nct6687")
-        brute = [q for q in quirks if any("brute_force" in d for d in q.details)]
-        assert brute, "expected at least one MSI quirk documenting msi_fan_brute_force"
-        for q in brute:
+        high = [q for q in quirks if q.severity == "high"]
+        assert any("2026-12-28" in " ".join([q.summary, *q.details]) for q in high)
+        mentions = [q for q in quirks if "brute_force" in " ".join(q.details)]
+        assert mentions
+        for q in mentions:
             flat = " ".join(q.details)
-            assert "nct6683" in flat, (
-                "a quirk recommending msi_fan_brute_force must also name the "
-                f"required nct6683 blacklist; got: {q.summary}"
-            )
+            assert "ignore" in flat, q.summary
+            assert "nct6683" in flat, f"the blacklist still applies on any build: {q.summary}"
 
     def test_msi_alt1_carries_the_do_not_force_counter_warning(self):
         # 2026-08-25 (SIO-d): upstream warns against forcing
@@ -388,18 +372,6 @@ class TestNewVendorQuirks:
                 "that must not have msi_alt1 forced"
             )
         assert "0 RPM" in flat, "the warning must state the observable symptom"
-
-    def test_brute_force_is_not_described_as_an_older_build_alternative(self):
-        # 2026-08-25 (SIO-b): `msi_fan_brute_force` is a CURRENT [BETA]
-        # parameter and is orthogonal to `fan_config` — upstream lists the
-        # same MSI boards for both. Our text used to call it the option for
-        # "older driver builds", which sent users to the wrong knob.
-        quirks = lookup_vendor_quirks("Micro-Star International Co., Ltd.", "nct6687")
-        flat = " ".join(d for q in quirks for d in q.details)
-        assert "older driver builds" not in flat, (
-            "msi_fan_brute_force is a current BETA parameter, not an "
-            "older-build alternative to fan_config=msi_alt1"
-        )
 
     def test_asrock_nct6686_quirk(self):
         quirks = lookup_vendor_quirks("ASRock", "nct6686d")
@@ -516,7 +488,7 @@ class TestOutOfTreeIteChips:
     needed when one is mandatory. The other five resolved to ``None``.
     """
 
-    OUT_OF_TREE = ("it8698", "it8785", "it8736", "it8738", "it8655", "it8606", "it8607")
+    OUT_OF_TREE = ("it8698", "it8785", "it8736", "it8738", "it8655", "it8606")
 
     @pytest.mark.parametrize("chip", OUT_OF_TREE)
     def test_chip_is_not_reported_as_mainline(self, chip):
@@ -650,6 +622,33 @@ class TestNct6683WritePathDiagnosis:
         assert "silently ignored" not in blob, (
             "still describes writes as accepted-then-ignored; they are refused"
         )
+
+
+class TestLinux75Drivers:
+    """Linux 7.5: the kernel's own nct6683 controls an MSI NCT6687D, and its it87
+    drives the IT8686E and IT8607E. The daemon's ``chip_db`` holds the same."""
+
+    def test_nct6687_names_the_kernels_own_driver_from_7_5(self):
+        assert driver_line("nct6687", "7.4.9") == "nct6687 (Fred78290/nct6687d)"
+        assert driver_line("nct6687", "7.5.0-1-cachyos") == "nct6683 (mainline)"
+        assert driver_line("nct6687", None) == "nct6687 (Fred78290/nct6687d)"
+
+    def test_unloaded_nct6687_is_told_which_module_to_load(self):
+        assert "modprobe nct6683" in format_driver_status("nct6687", False, "7.5.0")
+        assert "install" in format_driver_status("nct6687", False, "7.4.0")
+
+    def test_the_read_only_hint_stops_at_7_5(self):
+        def status(kernel):
+            return format_bound_driver_status("nct6687", "nct6683", True, {"nct6683"}, kernel)
+
+        assert "nct6687d" in status("7.4.0")
+        assert status("7.5.0") == "nct6683 bound (mainline kernel)"
+
+    @pytest.mark.parametrize("chip", ("it8686", "it8607"))
+    def test_ite_chips_added_in_7_5(self, chip):
+        assert not chip_in_mainline(chip, "7.4.9")
+        assert chip_in_mainline(chip, "7.5.0")
+        assert not chip_in_mainline(chip, None)
 
 
 class TestFormatBoundDriverStatus:

@@ -257,7 +257,7 @@ Each check below is a link in the chain from an installed driver to a fan on the
    - *Module not found*: it is not installed for this kernel. Go back to step 1.
 3. **Your build, not the kernel's own.** The kernel ships its own `it87`, which
    cannot drive every chip, and its own `nct6683`, which also calls its device
-   `nct6687` and publishes it read-only:
+   `nct6687` and before Linux 7.5 publishes it read-only:
    [Is the loaded driver the one you installed?](driver-setup.md#is-the-loaded-driver-the-one-you-installed)
    tells them apart.
 4. **Bound to your chip.** `cat /sys/class/hwmon/hwmon*/name` lists the chip, and for
@@ -315,9 +315,9 @@ Open the **System State** page:
   the Hardware page's **How to enable** section gives the steps for your distribution.
 - If the driver is loaded but the summary line says **0 writable**, the bound driver
   publishes the pwm files read-only. On MSI and ASRock Nuvoton boards that usually
-  means the in-kernel `nct6683` is bound; it never makes PWM writable outside Mitac
-  OEM systems, so you need the out-of-tree driver the registry names. See
-  [Driver Setup](driver-setup.md).
+  means the in-kernel `nct6683` is bound. It can control fans on only a few boards, and
+  on MSI boards only from Linux 7.5, so you need the out-of-tree driver the registry
+  names, or on an MSI board a newer kernel. See [Driver Setup](driver-setup.md).
 - If the headers are writable but a fan test reports *BIOS/EC reverted pwm_enable*,
   the firmware is taking control back: see
   [The BIOS keeps taking fan control back](#the-bios-keeps-taking-fan-control-back).

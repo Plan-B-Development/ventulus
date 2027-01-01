@@ -246,6 +246,7 @@ def fan_row_tooltip(
     caps: Capabilities | None,
     presence: FanPresence | None = None,
     kernel_release: str | None = None,
+    bound_drivers: Mapping[str, str] | None = None,
 ) -> str:
     """Multi-line fan-row tooltip (chip/driver + control-method context).
 
@@ -267,7 +268,10 @@ def fan_row_tooltip(
         if header:
             if header.chip_name:
                 parts.append(f"Chip: {escape(header.chip_name, quote=False)}")
-            driver = driver_line(header.chip_name, kernel_release) if header.chip_name else None
+            bound = (bound_drivers or {}).get(header.device_id)
+            driver = (
+                driver_line(header.chip_name, kernel_release, bound) if header.chip_name else None
+            )
             if driver:
                 parts.append(f"Driver: {driver}")
             mode = {0: "DC", 1: "PWM"}.get(header.pwm_mode if header.pwm_mode is not None else -1)
@@ -582,6 +586,7 @@ def build_fan_rows(
     display_name: Callable[[str], str],
     freshness: Callable[[FanReading], Freshness] = default_reading_freshness,
     kernel_release: str | None = None,
+    bound_drivers: Mapping[str, str] | None = None,
 ) -> list[FanRowVM]:
     """Mirror of `_on_fans`: displayable fans + synthesized PWM-only header rows.
 
@@ -611,7 +616,9 @@ def build_fan_rows(
                 pwm_text=str(f.last_commanded_pwm) if f.last_commanded_pwm is not None else "—",
                 freshness_label=freshness(f).value,
                 freshness_state=_FRESHNESS_STATE.get(freshness(f), "neutral"),
-                row_tooltip=fan_row_tooltip(f, headers, caps, presence, kernel_release),
+                row_tooltip=fan_row_tooltip(
+                    f, headers, caps, presence, kernel_release, bound_drivers
+                ),
                 is_pwm_only=False,
             )
         )

@@ -20,7 +20,7 @@ itself, because the chips sit on ISA ports:
 | Module | Chipset | Common boards |
 |--------|---------|---------------|
 | `nct6775` | Nuvoton NCT6775–NCT6799 (incl. NCT5585D and the ASUS NCT6701D, which it reports as `nct6799`) | ASUS (AM4 500-series onward, Intel), ASRock, older MSI (AM4 300/400, the original X570 boards, Intel ≤ 300-series) |
-| `it87` | ITE IT87xx/IT86xx: the in-kernel driver covers only older parts plus IT8689E (7.1+) and IT87952E (6.3+); IT8686E/IT8688E/IT8696E/IT8665E need the out-of-tree `frankcrawford/it87`. The daemon reads the running kernel's version for the IT8689E | Gigabyte; ASUS AM4 300/400-series (IT8665E) |
+| `it87` | ITE IT87xx/IT86xx: the in-kernel driver covers only older parts plus IT87952E (6.3+), IT8689E (7.1+), IT8613E (7.4+) and IT8607E/IT8686E (7.5+); IT8688E/IT8696E/IT8665E need the out-of-tree `frankcrawford/it87`. The daemon reads the running kernel's version for these | Gigabyte; ASUS AM4 300/400-series (IT8665E) |
 | `w83627ehf` | Winbond W83627EHF/DHG | Older boards |
 | `drivetemp` | SATA/SAS drive temperature | All SATA drives |
 

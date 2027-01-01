@@ -35,9 +35,9 @@ The [AMD](21_AMD_Motherboard_Fan_Control_Guide.md) and
 | NCT6779D | `nct6775` | Yes | linux (built-in). Common on ASRock AM4 300/400-series ATX |
 | NCT677x (NCT6775, NCT6776) | `nct6775` | Yes | linux (built-in) |
 | NCT6701D (`0xd806`) | `nct6775`, reported as `nct6799` | Yes | linux (built-in). ASUS AM5 800-series and Z890/B860 boards. `sensors-detect` calls it unknown; fans and voltages read correctly, most temperature channels do not ([lm-sensors #544](https://github.com/lm-sensors/lm-sensors/issues/544)) |
-| NCT6683 (chip ID 0xc730) | `nct6683` | Yes, **read-only** | linux (built-in) |
-| NCT6686D (reports `0xd441`; driver class `0xd440`) | `nct6683` | Yes, **monitoring only** | linux (built-in). The in-kernel driver publishes `pwmN` read-only on every board except Mitac OEM systems, and has no `pwmN_enable`. PWM needs an out-of-tree driver (`asrock-nct6683`, `nct6687d` or `nct6686d`) |
-| NCT6687D (reports `0xd592`; drivers match `0xd590`) | `nct6687` (out-of-tree); the in-kernel `nct6683` reads it read-only | **No** for control | out-of-tree `Fred78290/nct6687d`. **Never with `force=1` on an NCT679x board: see [the chip-ID collision](#the-nct679x-chip-id-collision)** |
+| NCT6683 (chip ID 0xc730) | `nct6683` | Yes, **read-only** except on Mitac OEM systems | linux (built-in) |
+| NCT6686D (reports `0xd441`; driver class `0xd440`) | `nct6683` | Yes, **monitoring only** on most boards | linux (built-in). The in-kernel driver publishes `pwmN` read-only, with no `pwmN_enable`, except on boards it lists: Mitac OEM systems and, from Linux 7.5 (merged for 7.5 on 2026-12-22, not released yet), the ASRock B850 Steel Legend WiFi and the ASRock BC-250. Elsewhere PWM needs an out-of-tree driver (`asrock-nct6683`, `nct6687d` or `nct6686d`) |
+| NCT6687D (reports `0xd592`; drivers match `0xd590`) | `nct6687` (out-of-tree); the in-kernel `nct6683` reads it, and controls it on MSI boards from Linux 7.5 | **From Linux 7.5** for control (merged for 7.5 on 2026-12-22, not released yet: [`a9a8d1de`](https://github.com/torvalds/linux/commit/a9a8d1de), [`119efcb9`](https://github.com/torvalds/linux/commit/119efcb9)) | linux (built-in) on 7.5 or later; out-of-tree `Fred78290/nct6687d` before that. **Never with `force=1` on an NCT679x board: see [the chip-ID collision](#the-nct679x-chip-id-collision)** |
 
 **Mainline `nct6775` names a register class, not a part.** Its hwmon names cover
 several physical chips each (`SIO_ID_MASK 0xFFF8`): `nct6797` is the NCT6797D
@@ -56,13 +56,14 @@ and the mainline `nct6683` driver
 `nct6683` names its devices after the chip kind (`nct6683`, `nct6686`,
 `nct6687`) exactly as the out-of-tree driver does. Check the bound driver with
 `ls -l /sys/class/hwmon/hwmon*/device/driver`. If the `pwmN` files are
-read-only (`-r--r--r--`), it is the in-kernel `nct6683`.
+read-only (`-r--r--r--`), it is the in-kernel `nct6683`. Writable files do not prove
+the opposite: from Linux 7.5 that driver controls some boards too.
 
 | Chip      | Chip ID | Driver          | Boards seen                                   |
 |-----------|---------|-----------------|-----------------------------------------------|
 | NCT6683   | `0xc730` | `nct6683` (mainline, read-only) | older MSI / ASRock; the B550 Taichi's fan EC is an NCT6683D-class part |
 | NCT6686D  | `0xd440` (reports `0xd441`) | `nct6683` (mainline; read-only) or out-of-tree `asrock-nct6683` / `nct6687d` / `nct6686d` | most ASRock AM5 Steel Legend boards (not the B850M Steel Legend WiFi), the LiveMixer / Riptide / Lightning boards, the AM5 and Z790/Z890 Taichi boards, most ASRock Z890 boards, the B860 Steel Legend / Lightning boards, and the BC-250 (which the kernel names "AMD BC-250") |
-| NCT6687D | `0xd590` (reports `0xd592`) | `Fred78290/nct6687d` (out-of-tree) for control | MSI B550 (MAG B550 TOMAHAWK, B550-A PRO), the X570S MPG refresh, B650/X670 (MAG B650 TOMAHAWK WIFI, MAG X670E TOMAHAWK WIFI, MPG X670E CARBON WIFI), Intel 600/700-series; and, with the alternate "msi_alt1" register map, the B840/B850/B860/X870/X870E/Z890 boards (monitoring tools label those *NCT6687DR*) |
+| NCT6687D | `0xd590` (reports `0xd592`) | `Fred78290/nct6687d` (out-of-tree) for control, or the in-kernel `nct6683` from Linux 7.5 | MSI B550 (MAG B550 TOMAHAWK, B550-A PRO), the X570S MPG refresh, B650/X670 (MAG B650 TOMAHAWK WIFI, MAG X670E TOMAHAWK WIFI, MPG X670E CARBON WIFI), Intel 600/700-series; and, with the alternate "msi_alt1" register map, the B840/B850/B860/X870/X870E/Z890 boards (monitoring tools label those *NCT6687DR*) |
 
 (NCT6797D = `0xd450` and NCT6798D = `0xd428` are separate `nct6775`-driven chips;
 the `nct6775-platform.c` constants in the mainline driver source give both.)
@@ -92,7 +93,7 @@ risk stays three ways: a module already loaded, a package not yet updated, and
 parameter attaches to any chip ID from `0xD000` to `0xDFFF`, NCT6795D, NCT6797D,
 NCT6798D and NCT6799D included. Never load `nct6687` with `force=1` on an NCT679x
 board. (The in-kernel `nct6683` driver's own `force=1` is different: it reads a board
-whose customer ID it does not know, and never makes PWM writable.)
+whose customer ID it does not know, but does not make PWM writable.)
 
 Bazzite #4498 was closed on 2026-09-07 without a distro fix. Since 2026-08-15 Bazzite
 ships the Terra `nct6687d` kmod, which autoloads `nct6687` and blacklists `nct6683` on
@@ -139,7 +140,7 @@ NCT6686D and an NCT6796D-S, are the usual case (see the
 | IT8613E | `it87` | **From Linux 7.4** ([`600a85f556b7`](https://github.com/torvalds/linux/commit/600a85f556b7), merged for 7.4, in 7.4-rc4); not in 7.3 or earlier | linux (built-in) on 7.4 or later; out-of-tree `frankcrawford/it87` before that |
 | IT8625E | `it87` | **No**: no mainline submission since October 2024, when changes were requested; not in 7.3-rc4 | out-of-tree `frankcrawford/it87` |
 | IT8665E | `it87` | **No** | out-of-tree `frankcrawford/it87`. ASUS AM4 300/400-series boards (PRIME X470-PRO, ROG STRIX B450-F, X470-F/-I: [issue #27](https://github.com/frankcrawford/it87/issues/27)) and X399-era boards. Use a build from 2026-07-22 or later: see [MMIO](#gigabyte-ite-chips) |
-| IT8686E | `it87` | **No**: queued for 7.5 in [hwmon-next](https://git.kernel.org/pub/scm/linux/kernel/git/groeck/linux-staging.git/log/?h=hwmon-next) ("hwmon: (it87) Add support for IT8686E", 2026-11-23); not in 7.4 | out-of-tree `frankcrawford/it87` |
+| IT8607E, IT8686E | `it87` | **From Linux 7.5** ([`b23c4785`](https://github.com/torvalds/linux/commit/b23c4785) and [`c6f2b176`](https://github.com/torvalds/linux/commit/c6f2b176), merged for 7.5 on 2026-12-22, not released yet); not in 7.4 or earlier | linux (built-in) on 7.5 or later; out-of-tree `frankcrawford/it87` before that |
 | IT8688E | `it87` | **No** | out-of-tree `frankcrawford/it87` |
 | IT8689E | `it87` | **Yes (control) since 7.1**: six PWM + `FEAT_FANCTL_ONOFF` (commit `66b8eaf`, merged 2026-03-31; 7.1 released 2026-06-14) | needed below 7.1, which includes Debian 13 (6.12) and Ubuntu 26.04 (7.0); on 7.1 or later (Fedora 43 to 45, Arch, CachyOS) it is optional. The out-of-tree `frankcrawford/it87` still adds the board's GIGABYTE layout ID, which board header names need, and the handling for the extra curve vectors that override manual mode on some boards (the fork's PR #128). Ventulus reads the running kernel: it calls the kernel's own driver mainline on 7.1 or later and out-of-tree below |
 | IT8696E | `it87` | **No** | out-of-tree `frankcrawford/it87`. Primary on AM5 800-series and Z890 Gigabyte boards |
@@ -356,16 +357,16 @@ the wrong board.
 | | ASRock AM5 Pro RS / PG Lightning / HDV (B650 Pro RS, B650M Pro RS, X670E Pro RS, X670E PG Lightning, A620M Pro RS (WiFi), B650M-HDV/M.2) | NCT6796D-S only, reported as `nct6799` (the B650E PG-ITX WiFi is the exception, above) | mainline `nct6775` |
 | | ASRock AM5 Taichi (X670E Taichi, B650E Taichi, and their Lite editions) | NCT6686D + NCT6796D-S (+ Fintek eSPI→LPC bridge) | both drivers; see the X870E Taichi Lite row below |
 | **AM5 800-series** (B850 / X870 / B840) | ASUS (X870E / X870 / B850) | **NCT6701D** (`0xd806`), reported as `nct6799`. Fans and voltages read correctly, most temperatures do not ([lm-sensors #542](https://github.com/lm-sensors/lm-sensors/issues/542), [#544](https://github.com/lm-sensors/lm-sensors/issues/544)). `asus_ec_sensors` per board: ProArt X870E-CREATOR WIFI 6.17; ROG STRIX B850-I / X870-I / X870E-E 6.18; X870E-H / X870-F 6.19; B850-E 7.2; ROG CROSSHAIR X870E HERO and X870E-E WIFI7 R2 7.3 | mainline `nct6775`. X870 / X870E boards on the kernel's ASUS list reach the chip through the WMI path from kernel 7.1 (a board missing from the list, such as a newer edition, uses the I/O ports); **no B850 board** is on that list, so B850 goes through the I/O ports. Owners of a TUF GAMING B850-PLUS WIFI and a ROG STRIX B850-F report it binding that way ([#542](https://github.com/lm-sensors/lm-sensors/issues/542), [#544](https://github.com/lm-sensors/lm-sensors/issues/544)); an ACPI conflict can still block another board. One ROG STRIX X870E-E owner measured the firmware switching a header straight back from manual to full speed ([zeule #100](https://github.com/zeule/asus-ec-sensors/issues/100)) |
-| | MSI **auto-allowlist** (B840 / B850 / B860 / X870 / X870E / Z890 boards; `nct6687.c::nct6687_msi_alt_boards[]` is the source of truth and keeps growing) | NCT6687D with the alternate "msi_alt1" EC map, enabled automatically for listed boards | out-of-tree `Fred78290/nct6687d`; add `msi_fan_brute_force=1` (with `nct6683` blacklisted) if system-fan writes do not stick |
-| | MSI boards of those series NOT on the list (e.g. MAG B850 TOMAHAWK WIFI, the PZ / WHITE / UNIFY-X editions) | NCT6687D, alternate map | `nct6687d` + `fan_config=msi_alt1`, plus `msi_fan_brute_force=1` if needed |
+| | MSI **auto-allowlist** (B840 / B850 / B860 / X870 / X870E / Z890 boards; `nct6687.c::nct6687_msi_alt_boards[]` is the source of truth and keeps growing) | NCT6687D with the alternate "msi_alt1" EC map, enabled automatically for listed boards | out-of-tree `Fred78290/nct6687d`, from 2026-12-28 or later, with `nct6683` blacklisted: older builds can fail on the system fans (see [MSI](#msi-nct6687d)). Or the in-kernel `nct6683` from Linux 7.5 |
+| | MSI boards of those series NOT on the list (e.g. MAG B850 TOMAHAWK WIFI, the PZ / WHITE / UNIFY-X editions) | NCT6687D, alternate map | `nct6687d` from 2026-12-28 or later + `fan_config=msi_alt1` |
 | | Gigabyte X870E AORUS **PRO** (incl. ICE / X3D) / **ELITE X3D** ([#89](https://github.com/frankcrawford/it87/issues/89)) / XTREME AI TOP / B850 AI TOP / X870 AORUS ELITE WIFI7 (incl. ICE) | IT8696E + IT87952E (dual-chip) | out-of-tree `frankcrawford/it87`; current builds work out of the box. The ELITE X3D is owner-confirmed with both chips controllable ([#89](https://github.com/frankcrawford/it87/issues/89)) |
-| | Gigabyte 2026 boards, per the it87 SIV catalogue alone: X870 / B850 AORUS ELITE X3D (incl. ICE), X870E EAGLE WIFI7, X870E EAGLE X3D WIFI7, X870E AERO X3D WOOD / DARK WOOD, X870 AORUS TACHYON ICE, X870E AORUS XTREME X3D AI TOP, X870 / B850 AORUS STEALTH (incl. ICE) | IT8696E + IT87952E (each SIV has both stanzas; the secondary carries SYS_FAN5/6_PUMP). No owner's log yet. The X870 EAGLE WIFI7 and the B850M AORUS STEALTH (ICE) have the IT8696E only | out-of-tree `frankcrawford/it87`. All are in the daemon's dual-chip table, so a missing secondary raises the warning |
+| | Gigabyte 2026 boards, per the it87 SIV catalogue alone: X870 / B850 AORUS ELITE X3D (incl. ICE), X870E EAGLE X3D WIFI7, X870E AERO X3D WOOD / DARK WOOD, X870 AORUS TACHYON ICE, X870E AORUS XTREME X3D AI TOP, X870 / B850 AORUS STEALTH (incl. ICE) | IT8696E + IT87952E (each SIV has both stanzas; the secondary carries SYS_FAN5/6_PUMP). No owner's log yet. The X870 EAGLE WIFI7, the X870E EAGLE WIFI7 (since the catalogue's 2026-12-05 correction) and the B850M AORUS STEALTH (ICE) have the IT8696E only | out-of-tree `frankcrawford/it87`. The dual-chip ones are in the daemon's dual-chip table, so a missing secondary raises the warning |
 | | Gigabyte X870E AORUS **ELITE WIFI7** | **IT8696E only** (6 fan headers; [PR #131](https://github.com/frankcrawford/it87/pull/131)) | out-of-tree `frankcrawford/it87` |
 | | **Gigabyte X870E AORUS MASTER** | IT8696E + IT87952E, the secondary blocked behind an ITE bridge latched in config mode (answers device-ID `0x8883`) | out-of-tree `frankcrawford/it87` drives the **primary only** (5 of 8 headers) while the bridge is latched. **It is recoverable**: keep `nct6775`/`w83627ehf` from loading, reboot, then a full power cut if needed (2026-09-05). `mmio` is already the driver default and `force_id` does not help. Same nominal pairing as the ELITE X3D above, different outcome, which is why this table is per board and not per family. See the "IT8883" row and [#64](https://github.com/frankcrawford/it87/issues/64) |
 | | **Gigabyte X870 AORUS STEALTH ICE** | IT8696E + IT87952E, the secondary reachable only once the eSPI→LPC bridge in front of it is out of config mode | out-of-tree `frankcrawford/it87` drives the **primary only** while the bridge is latched; the secondary comes back after suppressing `nct6775`/`w83627ehf`, a reboot and, if needed, a full power cut. In the daemon's dual-chip table: #81's own thread records its reporter driving `pwmN` on the second chip. `mmio=on` (already the default) and `force_id` are not the remedy; #81's opening post tried both. [#81](https://github.com/frankcrawford/it87/issues/81) · [#64](https://github.com/frankcrawford/it87/issues/64) is the bridge thread |
 | | ASRock X870 Nova WiFi | **NCT6796D-S** only (manual block diagram), reported as `nct6799` | mainline `nct6775` |
 | | ASRock X870E Nova WiFi | NCT6796D-S + NCT5585D (+ Fintek bridge) | mainline `nct6775` (both chips) |
-| | ASRock B850 / X870 Steel Legend WiFi, B850 / X870 Riptide WiFi, B850 / X870 LiveMixer WiFi, B850I Lightning WiFi | **NCT6686D only** (manual block diagrams) | in-kernel `nct6683` read-only; out-of-tree driver for PWM |
+| | ASRock B850 / X870 Steel Legend WiFi, B850 / X870 Riptide WiFi, B850 / X870 LiveMixer WiFi, B850I Lightning WiFi | **NCT6686D only** (manual block diagrams) | in-kernel `nct6683` read-only, except on the B850 Steel Legend WiFi from Linux 7.5; out-of-tree driver for PWM |
 | | ASRock B850M Steel Legend WiFi, B850 / B850M Pro RS (WiFi), B850 / B850M Pro-A WiFi, B850 / B850M Challenger WiFi, X870 Pro RS (WiFi), X870 Pro-A WiFi, X870 Challenger WiFi | **NCT6796D-S only** (manual block diagrams), reported as `nct6799`. The B850M Steel Legend WiFi is the Steel Legend that is not an NCT6686D | mainline `nct6775` |
 | | **ASRock X870E Taichi Lite: dual-Nuvoton** (also X870E Taichi / White / OCF) | NCT6686D @ 0x0a20 + NCT6796D-S @ 0x0290 (reported as `nct6799`) + Fintek F85227N bridge | `nct6687d` (or read-only `nct6683`) + mainline `nct6775` (the collision detector exempts this pairing). On an X870E Taichi an owner measured CHA_FAN1/2, CPU_FAN2 and AIO_PUMP on the `nct6799` chip and CHA_FAN3/4 on the NCT6686D, where `nct6687d` labels one channel "Pump Fan" ([nct6687d #155](https://github.com/Fred78290/nct6687d/issues/155)). The board has **two pump headers**: AIO_PUMP (`nct6799` pwm4) and W_PUMP, which LibreHardwareMonitor's board map puts on the NCT6686D's first channel, the one `nct6687d` labels "CPU Fan" (not yet measured on Linux). Assign the pump role by hand to whichever header carries a pump |
 | **TR4 X399** (Threadripper 1000 / 2000) | Gigabyte (X399 AORUS PRO (incl. -CF) / XTREME / GAMING 7, X399 DESIGNARE EX (incl. -CF)) | **IT8686E + IT8792E** (dual-chip; dmesg on the PRO-CF ([it87 PR #135](https://github.com/frankcrawford/it87/pull/135)) and the GAMING 7 ([PR #141](https://github.com/frankcrawford/it87/pull/141)): IT8686E at `0xa40`, IT8792E/IT8795E at `0xa60`; the SIV catalogue lists all four boards with this pair) | out-of-tree `frankcrawford/it87`. Builds before 2026-12-30 can need `ignore_resource_conflict=1` (the PRO-CF and the GAMING 7 only before 2026-11-22): see [ACPI port conflicts](#ite). Before PR #141 (merged 2026-11-22) the GAMING 7 showed 3 of its 7 headers; with it all 7 appear (owner's log, Debian 12, kernel 6.1). Whether writes reach each header was not reported |
@@ -386,7 +387,7 @@ Fred78290/nct6687d source, the it87 SIV catalogue, ASRock manuals).
 
 | Generation | Typical Vendors | Typical Hwmon Chip(s) | Driver Path |
 |---|---|---|---|
-| **LGA1151 / LGA1200** (Z390 / Z490 / W480) | Gigabyte Z390 AORUS MASTER (incl. G2 EDITION) / PRO (incl. PRO WIFI) / ULTRA (incl. -CF), Z490 AORUS MASTER, and, per the SIV catalogue alone, Z390 AORUS XTREME (incl. WATERFORCE / 5G), Z490 AORUS MASTER WATERFORCE / PRO AX / ULTRA (incl. G2) / XTREME (incl. WATERFORCE), Z490 VISION D and W480 VISION D | **IT8688E + IT8792E** (dual-chip; the SIV catalogue gives each board an `it8688` and an `it8792` stanza). The Z390 boards' SIVs also share a voltage-only `it8686` stanza (it labels no fan or temperature). No Z390 board has been seen binding an IT8686E, and a Z390 AORUS PRO WIFI reports an IT8688E ([it87 PR #143](https://github.com/frankcrawford/it87/pull/143)); the daemon accepts either as the primary | out-of-tree `frankcrawford/it87` |
+| **LGA1151 / LGA1200** (Z390 / Z490 / W480) | Gigabyte Z390 AORUS MASTER (incl. G2 EDITION) / PRO (incl. PRO WIFI) / ULTRA (incl. -CF), Z490 AORUS MASTER, and, per the SIV catalogue alone, Z390 AORUS XTREME (incl. WATERFORCE / 5G), Z490 AORUS MASTER WATERFORCE / PRO AX / ULTRA (incl. G2) / XTREME (incl. WATERFORCE), Z490 VISION D and W480 VISION D | **IT8688E + IT8792E** (dual-chip; the SIV catalogue gives each board an `it8688` and an `it8792` stanza). The Z390 boards' SIVs also had a voltage-only `it8686` stanza until upstream moved it into the `it8688` one on 2026-12-26. No Z390 board has been seen binding an IT8686E, and a Z390 AORUS PRO WIFI reports an IT8688E ([it87 PR #143](https://github.com/frankcrawford/it87/pull/143)); the daemon accepts either as the primary | out-of-tree `frankcrawford/it87` |
 | **LGA1700 600-series** (Z690 / B660 / H670) | ASUS (ROG MAXIMUS Z690 FORMULA, ROG STRIX Z690-A GAMING WIFI D4 / Z690-E GAMING WIFI, TUF GAMING Z690-PLUS) | NCT6798D (reports `0xd42b`) + `asus_ec_sensors` enrichment on listed ROG boards | mainline `nct6775` for PWM; `asus_ec_sensors` for sensor enrichment |
 | | MSI (MAG Z690 TOMAHAWK WIFI, MPG Z690 EDGE WIFI) | NCT6687D, **default** register map (no `msi_alt1`) | out-of-tree `Fred78290/nct6687d`, with `nct6683` blacklisted |
 | | Gigabyte Z690 AORUS PRO / MASTER | **IT8689E + IT87952E** (dual-chip) | out-of-tree `frankcrawford/it87` |
@@ -399,7 +400,7 @@ Fred78290/nct6687d source, the it87 SIV catalogue, ASRock manuals).
 | | Gigabyte Z790 AORUS ELITE / ELITE AX | **IT8689E only** (SIV catalogue) | out-of-tree `frankcrawford/it87` |
 | | ASRock Z790 Steel Legend WiFi | NCT6796D-E, reported as `nct6798` | mainline `nct6775` |
 | | ASRock Z790 Taichi | **NCT6686D (5 headers) + NCT5585D (3 headers)** (manual block diagram) | NCT5585D: mainline `nct6775` (`nct6798`); NCT6686D: in-kernel `nct6683` read-only, out-of-tree driver for PWM |
-| **LGA1851 800-series** (Z890 / B860 / H810) | MSI (MAG/MEG/MPG Z890) | NCT6687D (reports `0xd592`) with the alternate "msi_alt1" EC map (monitoring tools label these boards *NCT6687DR*); **requires `fan_config=msi_alt1`**, set automatically for boards in the driver's `nct6687_msi_alt_boards[]` | out-of-tree `Fred78290/nct6687d` (auto-allowlist) or manual `fan_config=msi_alt1`; several also need `msi_fan_brute_force=1` |
+| **LGA1851 800-series** (Z890 / B860 / H810) | MSI (MAG/MEG/MPG Z890) | NCT6687D (reports `0xd592`) with the alternate "msi_alt1" EC map (monitoring tools label these boards *NCT6687DR*); **requires `fan_config=msi_alt1`**, set automatically for boards in the driver's `nct6687_msi_alt_boards[]` | out-of-tree `Fred78290/nct6687d` (auto-allowlist) or manual `fan_config=msi_alt1`, from a build of 2026-12-28 or later; or the in-kernel `nct6683` from Linux 7.5 |
 | | ASUS (ROG STRIX Z890 / B860) | **NCT6701D**: by chip ID it binds as `nct6799`; no Linux log for an ASUS Z890 exists yet | mainline `nct6775`. Not on the ASUS WMI access list, and no `asus_ec_sensors` or `asus_wmi_sensors` support |
 | | Gigabyte Z890 AORUS MASTER ([it87 #139](https://github.com/frankcrawford/it87/issues/139) dmesg: IT8696E at `0xa40`, IT87952E at `0xb10`; the MASTER AI TOP from the SIV catalogue and the unmerged LibreHardwareMonitor PR #2512), and, per the SIV catalogue alone, Z890 AORUS XTREME AI TOP / PRO ICE / ELITE X ICE / TACHYON ICE / TACHYON DUO X ICE, Z890 AI TOP, Z890 AERO D and W880 AI TOP (all in the daemon's dual-chip table) | **IT8696E + IT87952E** | out-of-tree `frankcrawford/it87` from 2026-10-02 or later: builds from 2026-09-09 to 2026-10-01 can fail to load on these boards (see [ITE](#ite)); otherwise the same dual-chip remediation |
 | | Gigabyte Z890 AORUS ELITE WIFI7 (incl. ICE / PLUS / DUO X), B860I AORUS PRO ICE | **IT8696E only** (the B860I: [it87 #138](https://github.com/frankcrawford/it87/issues/138) dmesg) | out-of-tree `frankcrawford/it87` (same build window as above) |
@@ -556,7 +557,7 @@ Ventulus only from a report like this, for the exact board it was made on.
 ### Gigabyte (ITE chips)
 
 Most Gigabyte boards use ITE IT8686E / IT8688E / IT8689E / IT8696E chips, which
-require (or, for the IT8689E on kernel 7.1 or later, still benefit from) the out-of-tree `it87` driver.
+require (or, for the IT8689E on kernel 7.1 or later and the IT8686E on 7.5 or later, still benefit from) the out-of-tree `it87` driver.
 
 **BIOS settings.** On a current driver build usually **none** are needed: the
 driver takes each header over from Smart Fan. The rules that do apply:
@@ -657,46 +658,58 @@ AORUS PRO ([#99](https://github.com/frankcrawford/it87/issues/99)), B550M DS3H R
 
 ### MSI (NCT6687D)
 
-MSI boards from B550 / Intel 600-series on use the NCT6687D, which needs the
-out-of-tree `nct6687d` driver for fan control. (MSI AM4 300/400-series boards and
+MSI boards from B550 / Intel 600-series on use the NCT6687D, which needs Linux 7.5
+or the out-of-tree `nct6687d` driver for fan control. (MSI AM4 300/400-series boards and
 the original 2019 X570 boards use an NCT679x chip and the mainline `nct6775`
 instead: never `nct6687` there.)
 
 **Read-only headers are a driver problem, not a BIOS one.** The in-kernel
-`nct6683` also binds the NCT6687D, names the device `nct6687` too, and publishes
-every `pwmN` read-only on MSI boards. `nct6687d` always makes them writable. So
-blacklist `nct6683` and check with `ls -l /sys/class/hwmon/hwmon*/device/driver`.
+`nct6683` also binds the NCT6687D, names the device `nct6687` too, and before Linux
+7.5 publishes every `pwmN` read-only on MSI boards. `nct6687d` always makes them
+writable. So with `nct6687d`, blacklist `nct6683` and check with `ls -l /sys/class/hwmon/hwmon*/device/driver`.
 No BIOS setting such as "Smart Fan Mode" changes this.
 
-**X870/B850 7-point write quirk.** Newer MSI boards (B840 / B850 / B860 / X870 /
-X870E / Z890, the alt1 register map) often need all 7 BIOS fan-curve points
-written, rather than a single PWM value, before a system fan follows. The
-`nct6687d` driver's `msi_fan_brute_force=1` module parameter (upstream marks it
-**BETA**) does this. It is a separate, current parameter, not an older-driver
-alternative to `fan_config`. It affects system fans only; CPU and pump fans use
-standard PWM writes. Before entering manual control the driver snapshots all 7
-original curve points and restores them when automatic mode is written, when the
-module is unloaded, or when the optional fan-control watchdog expires. That
-watchdog (`fan_control_watchdog`, on every board from `c779787`, 2026-11-04) is a
-lease the daemon keeps renewed while it holds a header on the chip; if the daemon
-stops renewing it, the driver gives the headers back by
-itself after 60 s (see the daemon guide's hand-back rules). Current
-builds return `EIO` when a write does not stick, on some boards (e.g. PRO B850M-P
-WIFI) even for CPU_FAN, until brute force is enabled.
+**Linux 7.5 controls these fans without an extra driver.** Its `nct6683` adds writable
+`pwmN` and `pwmN_enable` (1 manual, 2 automatic) for the MSI customer IDs it lists:
+`pwm1` to `pwm8` on the NCT6687D ([`a9a8d1de`](https://github.com/torvalds/linux/commit/a9a8d1de)) and `pwm1`, `pwm2` and
+`pwm11` to `pwm16` on the "msi_alt1" boards, which it calls NCT6687D-R
+([`119efcb9`](https://github.com/torvalds/linux/commit/119efcb9)). Both were merged on
+2026-12-22 and no 7.5 release exists yet (checked 2027-01-01). `nct6687d` stays a valid
+choice, but use one driver, not both. Changing driver changes the header ids: the driver
+name is part of them, the in-kernel driver gives the headers no names, and the "msi_alt1"
+system fans move from `pwm3`–`pwm8` to `pwm11`–`pwm16`. So after a change, add the fans to
+your profiles again, and assign the pump role to any pump that is not on `pwm2`. The
+kernel driver has to be loaded at boot by name:
+`echo nct6683 | sudo tee /etc/modules-load.d/nct6683.conf`, with no `blacklist nct6683`
+line left in `/etc/modprobe.d/`.
 
-> **`msi_fan_brute_force=1` requires blacklisting `nct6683`.** Upstream
-> states this as a prerequisite: with both loaded, the in-kernel `nct6683`
-> and `nct6687` can bind the same chip at once, so readings garble and PWM
-> writes fail, commonly with `EIO`
-> ([#204](https://github.com/Fred78290/nct6687d/issues/204)). Set all three:
+**X870/B850 system fans: update `nct6687d`.** On the newer MSI boards (B840 / B850 /
+B860 / X870 / X870E / Z890, the alt1 register map), builds before 2026-12-28 switched
+other channels to manual when a system fan was taken. The board's own curve could then
+keep driving the fan, or the write failed with `EIO`, on some boards (e.g. PRO B850M-P
+WIFI) even for CPU_FAN. From
+[PR #228](https://github.com/Fred78290/nct6687d/pull/228) (merged 2026-12-28) the driver
+switches each system fan through its own control bit.
+
+The older builds' way round it, `msi_fan_brute_force=1`, wrote all 7 points of the BIOS
+fan curve instead. **Newer builds ignore that option**, so an old `options nct6687
+msi_fan_brute_force=1` line does no harm and can go.
+
+The driver saves a channel's own settings before its first change, and restores them
+when automatic mode is written, when the module is unloaded, or when the optional
+fan-control watchdog expires. That watchdog (`fan_control_watchdog`, on every board from
+`c779787`, 2026-11-04) is a lease the daemon keeps renewed while it holds a header on the
+chip; if the daemon stops renewing it, the driver gives the headers back by itself after
+60 s (see the daemon guide's hand-back rules).
+
+> **`nct6687d` requires blacklisting `nct6683`.** With both loaded, they can bind the
+> same chip at once, so readings garble and PWM writes fail, commonly with `EIO`
+> ([#204](https://github.com/Fred78290/nct6687d/issues/204)). Set both:
 > ```sh
 > echo "blacklist nct6683" | sudo tee /etc/modprobe.d/nct6683_blacklist.conf
-> echo "options nct6687 msi_fan_brute_force=1" | sudo tee /etc/modprobe.d/nct6687_msi.conf
 > echo "nct6687" | sudo tee /etc/modules-load.d/nct6687.conf
 > ```
-> Then reboot. This sequence resolved
-> [issue #202](https://github.com/Fred78290/nct6687d/issues/202) (MSI PRO
-> B850M-P WIFI, PWM writes returning `EIO`).
+> Then reboot.
 
 > **Do NOT force `fan_config=msi_alt1` on boards outside the alt1 series.**
 > The chip is the same NCT6687D (it reports `0xd592`) on every MSI generation;
@@ -711,9 +724,10 @@ WIFI) even for CPU_FAN, until brute force is enabled.
 > which read zero on those boards, so **every SYS_FAN reports 0 RPM**
 > while CPU_FAN keeps working. Confirm the active mapping with `sudo dmesg`.
 > Builds from 2026-11 ([`e7f860f`](https://github.com/Fred78290/nct6687d/commit/e7f860f))
-> print one line that names the map and why it was chosen:
+> print one line that names the map and why it was chosen (builds before 2026-12-28 also
+> say whether brute force is on):
 > ```
-> nct6687: active fan config=msi_alt1 (listed MSI board), 8 fan channels, MSI fan brute force disabled, fan mask=0x1ff, temp mask=0x7f, board "…"
+> nct6687: active fan config=msi_alt1 (listed MSI board), 8 fan channels, fan mask=0x1ff, temp mask=0x7f, board "…"
 > ```
 > `(set by fan_config)` there means a forced setting, so a stale one shows at a
 > glance; older builds printed `active fan config=msi_alt1, SYS_FAN reg_rpm=…`
@@ -781,29 +795,28 @@ ASRock boards mix chips. Most AM5 boards carry an NCT6796D-S (mainline `nct6775`
 reported as `nct6799`). Many boards also, or only, carry an NCT6686D (or an
 NCT6683D-class EC on the B550 Taichi) that holds some or all of the fan headers. The
 in-kernel `nct6683` driver provides **monitoring** (temperatures, RPMs) for that chip,
-but publishes the PWM files **read-only** on every board except Mitac OEM systems,
-and has no `pwmN_enable`. So writes are refused, not accepted and ignored. Which chip
+but on most boards publishes the PWM files **read-only**, with no `pwmN_enable`. So
+writes are refused, not accepted and ignored. Which chip
 carries which header is per board: see the per-generation tables above.
 
 **An NCT6686D with no driver bound is pointed at the in-kernel `nct6683`**, by the
 daemon's load recommendation and by the GUI's chip guidance alike. That gets you
 monitoring without an out-of-tree module; for fan control, pick one of the drivers
-below for your board. In-kernel PWM writes are queued for **Linux 7.5** in
-[hwmon-next](https://git.kernel.org/pub/scm/linux/kernel/git/groeck/linux-staging.git/log/?h=hwmon-next)
-(re-read 2026-11-27): "hwmon: (nct6683) Enable fan control on ASRock B850 Steel Legend
-WiFi" and "… on ASRock BC-250" (Johan Dahlin's series, first
-[posted 2026-08-25](https://ratatoskr.run/lkml/2026/08/17457921/t)), and "hwmon: (nct6683)
-Add fan control support for MSI boards with NCT6687D-R" (customer ID `0x20d`). They add
-`pwmN_enable` (1 manual, 2 automatic), restore automatic control when the driver is
-removed and manual control after resume, and enable writes per board or customer ID, not
-for every NCT6686D. Until 7.5 is released, the in-kernel `nct6683` is read-only on every
-released kernel.
+below for your board. **Linux 7.5** controls the fans on two boards with its own driver:
+the ASRock B850 Steel Legend WiFi (`pwm1` to `pwm6`,
+[`3abede3e`](https://github.com/torvalds/linux/commit/3abede3e)) and the ASRock BC-250
+([`c83a38cb`](https://github.com/torvalds/linux/commit/c83a38cb)). Both were merged on
+2026-12-22 and no 7.5 release exists yet (checked 2027-01-01). They add `pwmN_enable`
+(1 manual, 2 automatic), restore automatic control when the driver is removed and manual
+control after resume. Writes are enabled per board or customer ID, not for every NCT6686D,
+so every other ASRock board still needs an out-of-tree driver for fan control.
 
 **What Ventulus does with those headers.** The in-kernel driver publishes no fan or pwm
-labels. On an MSI NCT6687D board (the device is named `nct6687`), the kernel documents
-that "pwm1 and pwm2 control the CPU and pump fan headers", so Ventulus classifies pwm1
+labels. On an MSI NCT6687D board (the device is named `nct6687`), `pwm1` is the CPU fan
+and `pwm2` the pump: the kernel documents that for the NCT6687D-R, and `nct6687d` labels
+the same channels so on both. So Ventulus classifies pwm1
 as the CPU fan and pwm2 as the pump: the pump is never stopped and both get the CPU/pump
-floor. The system channels (pwm11 to pwm16) stay unclassified, because MSI boards also
+floor. The system channels (pwm3 to pwm8, or pwm11 to pwm16) stay unclassified, because MSI boards also
 have PUMP_SYS headers and the kernel does not say which channel is which. On the ASRock
 B850 Steel Legend WiFi (`nct6686`) the kernel names no roles at all. On both, **assign
 the pump role yourself** to any other header that carries a pump.
@@ -813,7 +826,7 @@ the pump role yourself** to any other header that carries a pump.
 | Driver | Repository | Supported boards |
 |---|---|---|
 | `asrock-nct6683` | https://github.com/branchmispredictor/asrock-nct6683 | Enables PWM on the boards it lists by exact DMI name: B550 Taichi, B550 Taichi Razer Edition, A620I Lightning WiFi, B650I Lightning WiFi, X570 Creator, X670E Steel Legend, B650E Steel Legend WiFi, TRX40 Creator, Z370M Pro4, Z890 Nova WiFi (the table in its `nct6683.c`, as of 2026-10-07; its README lists fewer). Built from source; there is no Arch (AUR) package |
-| `nct6687d` | https://github.com/Fred78290/nct6687d | Several ASRock NCT6686D boards (e.g. B650 LiveMixer, X870E Taichi Lite). Uses MSI's register map and **MSI's fan labels**, so verify which header is which before trusting a "Pump Fan" or "CPU Fan" label. On a B850I Lightning WiFi one developer reports the direct PWM registers have no effect ([PR #217](https://github.com/Fred78290/nct6687d/pull/217), unmerged): test before relying on it. Install steps per distribution: [Driver Setup](../manual/driver-setup.md#step-3--install-the-driver) |
+| `nct6687d` | https://github.com/Fred78290/nct6687d | Several ASRock NCT6686D boards (e.g. B650 LiveMixer, X870E Taichi Lite). Uses MSI's register map and **MSI's fan labels**, so verify which header is which before trusting a "Pump Fan" or "CPU Fan" label. Some of these boards ignore the direct PWM registers, so every write fails with an I/O error. Builds from 2026-12-22 ([PR #217](https://github.com/Fred78290/nct6687d/pull/217)) control such a board through its fan curve: automatically on the B850I Lightning WiFi, and with `options nct6687 fan_config=asrock` to try it on another. Install steps per distribution: [Driver Setup](../manual/driver-setup.md#step-3--install-the-driver) |
 | `nct6686d` | https://github.com/s25g5d4/nct6686d | Tested by its author only on the A620I Lightning WiFi (kernel 6.5); a 2026-03 fix makes it build on 6.11 and later. Built from source; there is no Arch (AUR) package |
 
 Older ASRock boards with NCT677x/NCT679x chips generally work with the
@@ -1112,7 +1125,7 @@ below says 30 %, a pump on a DC-mode header gets 70 %. The full rules are in
 | `nzxt-kraken3` (`x53`, `z53`, `kraken2023`, `kraken2023elite`; `kraken2024elite` from kernel 7.3) | NZXT Kraken X/Z-series, 2023, 2023 Elite, 2024 Elite | yes | **writable**: `pwm1` pump (+ `pwm2` fan on Z/2023/2024). The driver labels channel 1 "Pump speed", which the daemon's pump rule matches on every model. Every model, the 2024 Elite included, is on the daemon's cooler list, so each is flagged as an AIO and its radiator fan gets the 30 % pump/CPU floor that every fan channel on a liquid cooler gets |
 | `nzxt-kraken2` (`kraken2`) | older NZXT Kraken | yes | **monitor-only** (no `pwm` exposed). Note `fan1_input` is the fan and `fan2_input` the pump, the reverse of kraken3 |
 | `aquacomputer_d5next` (`d5next`, `highflownext`, `leakshield`, `octo`, `quadro`, `aquaero`, …) | Aquacomputer D5 Next pump; Octo / Quadro / Aquaero fan controllers; flow / leak devices | yes on the liquid devices (labelled channel) | **D5 Next: `pwm1` is the pump duty and `pwm2` the fan, both writable** (`d5next_ctrl_fan_offsets[] = { 0x97, 0x42 } /* Pump and fan speed */`, since 6.0). The daemon maps channel 1 of a cooler chip to the pump role, so the pump floor applies. Octo (`pwm1`–`8`), Quadro and Aquaero (`pwm1`–`4`) are writable fan controllers, not flagged AIO; flow / leak devices expose no `pwm` |
-| `asus_rog_ryujin` (`rog_ryujin`) | ASUS ROG RYUJIN II / III AIOs | yes (`temp1` labelled "Coolant temp") | **writable**: `pwm1` pump, `pwm2` the pump block's internal fan, `pwm3` controller fans (RYUJIN II only). On the daemon's cooler list from the release after 5.6.0, so flagged as an AIO: `pwm1` is the pump (it is also labelled "Pump speed") and every fan channel gets the 30 % pump/CPU floor. RYUJIN III EXTREME / EVA / WHITE from 7.3, RYUJIN III 360 from 7.4. **RYUJIN III pump source:** the pump follows either the motherboard header its 4-pin cable is plugged into or the duty set over USB, and setting `pwm1` selects USB (before 7.3.5, setting `pwm2` did too). Only `pwm1_enable`, queued for 7.5 in hwmon-next, switches it back; with it the daemon gives the pump back as it found it. On an older kernel the pump stays on USB after the daemon stops, at the duty the exit floor leaves, until the cooler loses power; the daemon logs this at startup and the Hardware page says so on the pump's card. A source change takes about 1 s, so the daemon writes the cooler after the motherboard headers in a thermal emergency, at the exit floor and when handing headers back |
+| `asus_rog_ryujin` (`rog_ryujin`) | ASUS ROG RYUJIN II / III AIOs | yes (`temp1` labelled "Coolant temp") | **writable**: `pwm1` pump, `pwm2` the pump block's internal fan, `pwm3` controller fans (RYUJIN II only). On the daemon's cooler list from the release after 5.6.0, so flagged as an AIO: `pwm1` is the pump (it is also labelled "Pump speed") and every fan channel gets the 30 % pump/CPU floor. RYUJIN III EXTREME / EVA / WHITE from 7.3, RYUJIN III 360 from 7.4. **RYUJIN III pump source:** the pump follows either the motherboard header its 4-pin cable is plugged into or the duty set over USB, and setting `pwm1` selects USB (before 7.3.5, setting `pwm2` did too). Only `pwm1_enable`, merged for Linux 7.5 (not released yet), switches it back; with it the daemon gives the pump back as it found it. On an older kernel the pump stays on USB after the daemon stops, at the duty the exit floor leaves, until the cooler loses power; the daemon logs this at startup and the Hardware page says so on the pump's card. A source change takes about 1 s, so the daemon writes the cooler after the motherboard headers in a thermal emergency, at the exit floor and when handing headers back |
 | `gigabyte_waterforce` (`waterforce`) | Gigabyte AORUS WATERFORCE X 240 / 280 / 360 | yes | **monitor-only**: fan, pump and coolant readings, all read-only (since 6.8) |
 | `arctic_fan_controller` (`arctic_fan`) | ARCTIC Fan Controller (10 channels), kernel 7.2+ | no | **writable, with a driver hazard the daemon works around.** There is no `pwm_enable`, and every command the driver sends carries all ten channels. On 7.2 and 7.3 its duty cache starts at 0 at probe and after resume, so **the first write to one channel would send 0% to the other nine** until each has been written, and reading `pwmN` back returns that cache, not the device. The daemon first sets every channel still holding such a 0 to 100%, unless the daemon itself last set that channel to 0 (a curve at 0%, a zero-RPM fan) for the profile still controlling it, and does so before the write that would send it. A channel a profile switch or deactivation drops is left at its last duty or the exit floor, whichever is higher, and a 0 the old profile chose no longer counts. So a profile that controls only some channels leaves the rest at full speed instead of stopping them. It does this again by itself after a resume. The first report of each batch still sends 0 to the channels not yet reached, briefly, for as long as the batch takes (the driver waits up to 1 s for the device to acknowledge each write). If the device stops answering, the daemon stops at the first write that fails and logs one warning, then sets the remaining channels straight after the next write the device accepts. To keep uncontrolled fans quiet, control all ten channels. From Linux 7.4 ([`d17832c1c97b`](https://github.com/torvalds/linux/commit/d17832c1c97b)) the cache starts at the controller's factory 40% instead, and the daemon leaves that alone |
 | `corsair-cpro` (`corsaircpro`), `nzxt-smart2` (`nzxtsmart2`) | Commander Pro / RGB & Fan hubs | no (probes are generic) | writable fans, **not** flagged AIO (fan hubs, not coolers). A Commander Pro `pwmN` read returns an error unless that channel was set to a fixed duty |
@@ -1275,14 +1288,14 @@ Intel board tables are also cross-referenced against the upstream lm-sensors
 - [amdgpu `PP_OVERDRIVE_MASK` (`amd_shared.h`)](https://github.com/torvalds/linux/blob/master/drivers/gpu/drm/amd/include/amd_shared.h): bit 14 = `0x4000`
 
 **Out-of-tree drivers**
-- [Fred78290/nct6687d](https://github.com/Fred78290/nct6687d): MSI NCT6686D / NCT6687D, `fan_config=msi_alt1` and `msi_fan_brute_force` parameters (no tagged releases; DKMS off `main`, `MODULE_VERSION` 1.0.0); [PR #164](https://github.com/Fred78290/nct6687d/pull/164) removed the `0xd450` collision (merged 2026-05-19)
+- [Fred78290/nct6687d](https://github.com/Fred78290/nct6687d): MSI NCT6686D / NCT6687D, `fan_config` parameter (`msi_alt1`, `asrock`); `msi_fan_brute_force` is ignored since [PR #228](https://github.com/Fred78290/nct6687d/pull/228) (no tagged releases; DKMS off `main`, `MODULE_VERSION` 1.0.0); [PR #164](https://github.com/Fred78290/nct6687d/pull/164) removed the `0xd450` collision (merged 2026-05-19)
 - [frankcrawford/it87](https://github.com/frankcrawford/it87): IT8625E+ support, `force_id` / `ignore_resource_conflict` / `mmio` parameters; [PR #95](https://github.com/frankcrawford/it87/pull/95) (MMIO default on, 2026-03), [PR #102](https://github.com/frankcrawford/it87/pull/102) (ISA-bridge MMIO/H2RAM merge, 2026-04); issues [#64](https://github.com/frankcrawford/it87/issues/64) (secondary-chip fan control, closed 2025-12), [#70](https://github.com/frankcrawford/it87/issues/70), [#81](https://github.com/frankcrawford/it87/issues/81), [#89](https://github.com/frankcrawford/it87/issues/89) (X870E AORUS ELITE X3D dual-chip report, closed 2026-01-13), [#92](https://github.com/frankcrawford/it87/issues/92) (B650 GAMING X AX V2 ACPI bind failure, closed 2026-02-23), [#94](https://github.com/frankcrawford/it87/issues/94) (DKMS module-path quirk on CachyOS-LTS/Tumbleweed), [#96](https://github.com/frankcrawford/it87/issues/96) (IT8689E Rev 1 temps-to-90 partial stopgap; #96 itself has no post-merge report), [#99](https://github.com/frankcrawford/it87/issues/99) (IT8792 suspend/resume, still open), [#103](https://github.com/frankcrawford/it87/issues/103) (X870E AORUS MASTER community label mapping), [#106](https://github.com/frankcrawford/it87/issues/106) (IT8665E MMIO-default regression, closed, fixed by PR #120), [#108](https://github.com/frankcrawford/it87/issues/108) (`-Werror=unused-function` build failure); PRs [#114](https://github.com/frankcrawford/it87/pull/114) (IT8689E/IT8696E manual PWM: rejected 2026-08-25, superseded by #128, never merged), [#128](https://github.com/frankcrawford/it87/pull/128) (fix control issues for many Gigabyte boards: IT8688/8689/8790/8792/8795/87952 manual mode, H2RAM extra fan channels, Gigabyte WMI→SMI; merged 2026-08-24. Its author reports it untested on IT8689 silicon, but the PR thread carries three IT8689E hardware confirmations dated 2026-08-23, including **Rev 1** on a Z790 AORUS MASTER, all against pre-merge head `429d2b40`, which differs from the merged `27319db7` by 267 lines in the Intel H2RAM bridge path), [#129](https://github.com/frankcrawford/it87/pull/129) (follow-up fixes to #128, merged 2026-08-24), [#125](https://github.com/frankcrawford/it87/pull/125) (write the updated tachometer-enable mask, merged 2026-08-25), [#126](https://github.com/frankcrawford/it87/pull/126) (ISA-bridge MMIO hardening, open), [#110](https://github.com/frankcrawford/it87/pull/110) (force_pwm, open), [#120](https://github.com/frankcrawford/it87/pull/120) (remove MMIO for IT8665E, fixes #106, merged 2026-07-22), [#119](https://github.com/frankcrawford/it87/pull/119) (GA-X570S-AERO-G sensors config, merged 2026-07-22), [#132](https://github.com/frankcrawford/it87/pull/132) (v2.0, 2026-09-09: names Gigabyte chips after the board's SIV)
 
 **Mainline it87 chip support (cross-checked against the kernel source)**
-- [torvalds/linux `drivers/hwmon/it87.c`](https://github.com/torvalds/linux/blob/master/drivers/hwmon/it87.c): `enum chips`, re-read at the **v7.2** release tag *and* at `master` on 2026-08-26 (kernel 7.2 released 2026-08-16); the two are identical. It includes `it8622`, `it8689`, `it87952` and excludes `it8613`, `it8625`, `it8665`, `it8686`, `it8688`, `it8696`, `it8698`. Since then master has gained `it8613` (for 7.4; re-read 2026-11-27); the rest are still absent. The only in-tree `it87.c` change since the IT8689E commit is `7f8581c70` "Clamp negative values to zero in set_fan()"
+- [torvalds/linux `drivers/hwmon/it87.c`](https://github.com/torvalds/linux/blob/master/drivers/hwmon/it87.c): `enum chips`, re-read at the **v7.2** release tag *and* at `master` on 2026-08-26 (kernel 7.2 released 2026-08-16); the two are identical. It includes `it8622`, `it8689`, `it87952` and excludes `it8613`, `it8625`, `it8665`, `it8686`, `it8688`, `it8696`, `it8698`. Since then master has gained `it8613` (for 7.4) and `it8607` and `it8686` (for 7.5; re-read 2027-01-01); the rest are still absent. The only in-tree `it87.c` change since the IT8689E commit is `7f8581c70` "Clamp negative values to zero in set_fan()"
 - IT87952E mainline since kernel **6.3**: commit [`d44cb4cd7456`](https://github.com/torvalds/linux/commit/d44cb4cd7456) (2023; v6.2 lacks it, v6.3 has it)
 - IT8689E mainline from kernel **7.1** for **fan control** (six PWM channels, `FEAT_SIX_PWM` + `FEAT_FANCTL_ONOFF`), not sensors only: commit [`66b8eaf`](https://github.com/torvalds/linux/commit/66b8eaf) (authored 2026-03-22, merged 2026-03-31), released in 7.1 on 2026-06-14
-- IT8613E is in **7.4**: [`600a85f556b7`](https://github.com/torvalds/linux/commit/600a85f556b7) "hwmon: (it87) add IT8613E support", merged with `hwmon-for-v7.4` and present at 7.4-rc4 (re-checked 2026-11-27; [LWN: it87 IT8613E v4 series](https://lwn.net/Articles/1054427/)), not in 7.3. IT8686E and IT8607E are queued for 7.5 in [hwmon-next](https://git.kernel.org/pub/scm/linux/kernel/git/groeck/linux-staging.git/log/?h=hwmon-next) ("hwmon: (it87) Add support for IT8686E", 2026-11-23, and "… IT8607E", 2026-11-22; read at its tip `12c53b6b6`, 2026-11-27, and cited by subject because the branch rebases). IT8625E has had no mainline submission since the October 2024 v2 round, where changes were requested ([lore thread](https://lore.kernel.org/lkml/b6c2731b-8fac-4e7a-ab0c-2f36e8a64a69@roeck-us.net/T/)).
+- IT8613E is in **7.4**: [`600a85f556b7`](https://github.com/torvalds/linux/commit/600a85f556b7) "hwmon: (it87) add IT8613E support", merged with `hwmon-for-v7.4` and present at 7.4-rc4 (re-checked 2026-11-27; [LWN: it87 IT8613E v4 series](https://lwn.net/Articles/1054427/)), not in 7.3. IT8686E ([`c6f2b176`](https://github.com/torvalds/linux/commit/c6f2b176)) and IT8607E ([`b23c4785`](https://github.com/torvalds/linux/commit/b23c4785)) are merged for 7.5 (2026-12-22; no 7.5 release yet, checked 2027-01-01). IT8625E has had no mainline submission since the October 2024 v2 round, where changes were requested ([lore thread](https://lore.kernel.org/lkml/b6c2731b-8fac-4e7a-ab0c-2f36e8a64a69@roeck-us.net/T/)).
 
 **GPU device IDs & kernel regressions**
 - AMD `amdgpu.ids` (libdrm) and `pci.ids` (hwdata): Navi 48 `0x7550` (RX 9070 XT rev `0xC0` / RX 9070 rev `0xC3`) and `0x7551` (Radeon AI PRO R9700)

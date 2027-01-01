@@ -186,8 +186,9 @@ board:
 customer IDs it knows (Intel, Mitac, several MSI IDs from 5.11 on, AMD for the BC-250
 from 6.15, and a growing set of ASRock IDs in 6.7, 6.14, 7.0, 7.1 and 7.2) unless
 `force=1` is given. With `force=1` it reads an unknown board too, but **the PWM files
-stay read-only**: the driver makes them writable only on Mitac OEM systems, and has no
-`pwmN_enable`. So `force=1` buys monitoring, never control. Do not confuse it with the
+stay read-only**: the driver makes them writable only for customer IDs it lists (Mitac OEM
+systems; from Linux 7.5 also MSI NCT6687D boards, the ASRock B850 Steel Legend WiFi and
+the ASRock BC-250). So `force=1` buys monitoring, never control. Do not confuse it with the
 out-of-tree `nct6687` driver's `force=1`, which attaches to any Nuvoton ID in
 0xD000–0xDFFF and can mis-claim an NCT679x chip (see the
 [chip-ID collision](19_Hardware_Compatibility.md#the-nct679x-chip-id-collision)).
@@ -203,8 +204,9 @@ IT8620E, IT8622E, IT8628E, IT8689E (fan control from 7.1), IT8705F, IT8712F,
 IT8716F, IT8718F, IT8720F, IT8721F, IT8728F, IT8732F, IT8771E, IT8772E, IT8781F,
 IT8782F, IT8783E/F, IT8786E, IT8790E, IT8792E/IT8795E and IT87952E (6.3+). IT8613E
 is in Linux 7.4 ([`600a85f556b7`](https://github.com/torvalds/linux/commit/600a85f556b7)),
-so on 7.3 and earlier it still needs the out-of-tree driver. **Newer Gigabyte-era chips
-(IT8625E, IT8686E, IT8688E, IT8696E, IT8698E) and the IT8665E on ASUS AM4
+so on 7.3 and earlier it still needs the out-of-tree driver; IT8607E and IT8686E follow
+in 7.5 (merged, not released yet). **Newer Gigabyte-era chips
+(IT8625E, IT8688E, IT8696E, IT8698E) and the IT8665E on ASUS AM4
 300/400-series boards are NOT in mainline** and require the out-of-tree
 [frankcrawford/it87](https://github.com/frankcrawford/it87) driver. The
 kernel.org doc URL above covers behaviour for the in-tree chips; the

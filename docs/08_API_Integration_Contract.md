@@ -1591,7 +1591,9 @@ chip NAME suggests, and for the nct668x family that guess is wrong in both direc
 `nct6683` and the out-of-tree `nct6687` both register their hwmon device as `nct6683`, `nct6686` or
 `nct6687` by chip kind, but register different platform-driver names, which is what the link
 names. So an MSI NCT6687D running the read-only in-kernel driver reads `expected_driver: "nct6687"`,
-`bound_driver: "nct6683"`. Absent on an older daemon, and where the link did not read. It is never a
+`bound_driver: "nct6683"`. From the daemon release after 5.10.1, `expected_driver` for an
+NCT6687D is `"nct6683"` on kernel 7.5 or later, whose own driver controls it, unless the
+out-of-tree `nct6687` is bound or loaded. Absent on an older daemon, and where the link did not read. It is never a
 guess. **`in_mainline_kernel` follows it**: chip-level by name as before (DEC-144, so the it87
 per-chip split stands), except where `bound_driver` is a different module the daemon knows, whose
 own answer then replaces the guess (the NCT6687D above reads `true`; an `nct6683` chip bound by
@@ -1742,7 +1744,8 @@ and the GUI parser defaults to `[]`:
   with **one** chip (DEC-421), so the list is not always a pair. The comparison is exact.
   The list is resolved against the bound chips in one case: where a board's row
   accepts an alternative primary (today the Gigabyte Z390 AORUS boards, whose
-  firmware ID the it87 catalogue gives both an `it8688` and an `it8686` stanza), the alternative replaces the listed primary when it is in
+  firmware ID the it87 catalogue gave both an `it8688` and an `it8686` stanza until
+  2026-12-26), the alternative replaces the listed primary when it is in
   `chips_detected` and the listed one is not. The shape is unchanged.
   From daemon 3.0.0 (DEC-442) `chips_detected[].chip_name` is canonical, so an
   it87 v2.0 chip (`it8696_a008090a`, 2026-09-09 builds) matches; each entry also
@@ -1949,7 +1952,7 @@ does not.
   IT8689E, some Intel layouts' IT8686E and IT8688E), only the one bound is listed,
   and none when neither is: the firmware ID does not say which one the board
   carries. The secondary (IT8792E, IT87952E) is listed whatever is bound. Checked
-  against the curated `expected_chips` table, the two agree on 101 of the 103 boards
+  against the curated `expected_chips` table, the two agree on 102 of the 104 boards
   both know. The two that differ are the B450 AORUS PRO boards, where this list
   omits the fanless IT8792E the table has. A client uses it only where the
   top-level `expected_chips` is empty (above).
@@ -4131,7 +4134,7 @@ The trust extends to the API, not to the daemon's safety (DEC-504). A local user
   (DEC-407, capability `control.stall_probe`), which is opt-in per header, refuses every
   pump-protected, `cpu_fan` and `unknown`-role header, re-checks that before every write and on
   every sample, and ends every abort and cancel with a 100 % kick, except while shutting down
-- On daemon shutdown each header the daemon took gets back what it had before (its recorded `pwm_enable`, or its duty if it was already manual), never a hardcoded `2` (DEC-382). An NZXT Kraken gets fixed 100 %, because its driver has no way back to the device's own behaviour. An ASUS ROG Ryujin III pump with no `pwm1_enable` (kernels before 7.5) has no mode switch: it is left at its exit duty, on USB control, until the cooler loses power (DEC-511)
+- On daemon shutdown each header the daemon took gets back what it had before (its recorded `pwm_enable`, or its duty if it was already manual), never a hardcoded `2` (DEC-382). On an it87 chip that means its automatic curve's starting duty (`pwmN_auto_start`) too, which a manual duty overwrites (DEC-516). An NZXT Kraken gets fixed 100 %, because its driver has no way back to the device's own behaviour. An ASUS ROG Ryujin III pump with no `pwm1_enable` (kernels before 7.5) has no mode switch: it is left at its exit duty, on USB control, until the cooler loses power (DEC-511)
 
 ### AMD GPU (PMFW)
 - 0–100% accepted, no lease required

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from html import escape
 from typing import Any, NamedTuple
 
-from ventulus.knowledge.driver_install import package_hint, update_hint
+from ventulus.knowledge.driver_install import OUT_OF_TREE_DRIVERS, package_hint, update_hint
 
 # Shown beneath every "To fix" block across the diagnostics UI (DEC-113).
 # Lives here (the lowest-level guidance module) so both the dual-chip warning
@@ -159,6 +159,14 @@ class ChipGuidance:
     #: a chip the kernels people run may predate (DEC-500: IT8689E, 7.1). The
     #: daemon's ``chip_db::mainline_since`` holds the same fact.
     mainline_since: tuple[int, int] | None = None
+    #: The kernel's own module from :attr:`mainline_since`, where its name differs
+    #: from :attr:`driver_name` (the NCT6687D: ``nct6683``, not ``nct6687``). The
+    #: daemon's ``chip_db::expected_driver_on`` holds the same fact.
+    mainline_driver: str = ""
+
+    def driver_for(self, mainline: bool) -> str:
+        """The module that drives the chip: the kernel's own when *mainline*."""
+        return self.mainline_driver if mainline and self.mainline_driver else self.driver_name
 
 
 def kernel_version(release: str | None) -> tuple[int, int] | None:
@@ -179,15 +187,22 @@ def kernel_version(release: str | None) -> tuple[int, int] | None:
         return None
 
 
-def driver_line(chip_name: str, kernel_release: str | None) -> str | None:
+def driver_line(
+    chip_name: str, kernel_release: str | None, bound_driver: str | None = None
+) -> str | None:
     """``"it87 (mainline)"`` or ``"it87 (frankcrawford/it87)"`` — the driver a
     chip needs on the kernel running here, for a tooltip; ``None`` for a chip
-    with no guidance entry."""
+    with no guidance entry. *bound_driver*, the module the daemon observed on the
+    chip, wins where it is another one: nct6687d keeps an NCT6687D on Linux 7.5."""
     g = lookup_chip_guidance(chip_name)
     if g is None:
         return None
-    where = "mainline" if chip_in_mainline(chip_name, kernel_release) else g.driver_source
-    return f"{g.driver_name} ({where})"
+    if bound_driver and bound_driver != g.driver_for(chip_in_mainline(chip_name, kernel_release)):
+        out_of_tree = OUT_OF_TREE_DRIVERS.get(bound_driver)
+        return f"{bound_driver} ({out_of_tree.project if out_of_tree else 'mainline'})"
+    mainline = chip_in_mainline(chip_name, kernel_release)
+    where = "mainline" if mainline else g.driver_source
+    return f"{g.driver_for(mainline)} ({where})"
 
 
 def chip_in_mainline(chip_name: str, kernel_release: str | None) -> bool:
@@ -556,13 +571,16 @@ CHIP_GUIDANCE_DB: list[ChipGuidance] = [
             "nct6683, whose headers are read-only whatever the BIOS says.",
         ],
         known_issues=[
-            "The in-kernel nct6683 driver supports NCT6686D monitoring but does not "
-            "offer PWM control here at all: it exposes pwm as read-only (mode 0444) "
-            "for every board except Mitac OEM systems, and publishes no pwm_enable "
-            "attribute whatsoever. So the headers show up read-only and writes are "
-            "refused — this is a driver-capability limit, not a BIOS override, and "
-            "no BIOS setting will unlock it. It also only loads on boards whose "
-            "customer ID it knows, otherwise it needs force=1.",
+            "On most boards the in-kernel nct6683 driver only monitors an NCT6686D: "
+            "it publishes pwm read-only (mode 0444) with no pwm_enable, so writes "
+            "are refused. This is a driver-capability limit, not a BIOS override, "
+            "and no BIOS setting will unlock it. Linux 7.5 and later can control "
+            "the fans on two of them, the ASRock B850 Steel Legend WiFi and the "
+            "ASRock BC-250. The driver also only loads on boards whose customer ID "
+            "it knows, otherwise it needs force=1.",
+            "Under the in-kernel driver the headers have no names. Assign the pump "
+            "role yourself to the header that carries a pump, so the pump floor "
+            "covers it.",
             "Both the in-kernel driver and the out-of-tree nct6687d name this "
             "device 'nct6686', so the name does not tell you which one is bound: "
             "`ls -l /sys/class/hwmon/hwmon*/device/driver` does.",
@@ -571,15 +589,18 @@ CHIP_GUIDANCE_DB: list[ChipGuidance] = [
             "ASRock boards it lists by exact name; nct6687d (Fred78290) drives "
             "several ASRock NCT6686D boards with MSI's register map — its fan "
             "labels are MSI's, so check which header is which before trusting a "
-            "'Pump Fan' or 'CPU Fan' label. s25g5d4/nct6686d was only ever tested "
-            "on the A620I Lightning WiFi.",
+            "'Pump Fan' or 'CPU Fan' label. Builds from 2026-12-22 also drive the "
+            "B850I Lightning WiFi, through its fan curve; fan_config=asrock tries "
+            "that on another ASRock NCT6686D board whose writes fail. "
+            "s25g5d4/nct6686d was only ever tested on the A620I Lightning WiFi.",
         ],
         notes=(
             "Nuvoton NCT6686D — most ASRock AM5 Steel Legend boards (not the "
             "B850M Steel Legend WiFi, which has an NCT6796D-S), the LiveMixer, "
             "Riptide and Lightning boards, Taichi boards (paired with an "
             "NCT6796D-S), and ASRock Intel Z590/Z790/Z890/B860 boards. The "
-            "in-kernel nct6683 gives monitoring only."
+            "in-kernel nct6683 gives monitoring only, except on the two boards it "
+            "controls from Linux 7.5."
         ),
     ),
     ChipGuidance(
@@ -589,24 +610,26 @@ CHIP_GUIDANCE_DB: list[ChipGuidance] = [
         driver_source="linux (built-in)",
         driver_url="https://www.kernel.org/doc/html/latest/hwmon/nct6683.html",
         bios_tips=[
-            "MSI boards: if monitoring works but PWM writes do not, try the "
-            "out-of-tree nct6687d driver instead.",
+            "MSI boards: if monitoring works but PWM writes do not, use Linux 7.5 "
+            "or later, or the out-of-tree nct6687d driver instead.",
         ],
         known_issues=[
             "Covers the NCT6683D/NCT6686D/NCT6687D chip family, and names each "
             "hwmon device after the chip (nct6683 / nct6686 / nct6687) — the same "
             "names the out-of-tree nct6687d uses, so a device called nct6687 may "
             "well be this in-kernel driver.",
-            "It never enables PWM writes except on Mitac OEM systems: the pwm "
-            "files are read-only and writes are refused even as root. That is by "
-            "driver design, not a BIOS setting.",
-            "MSI boards: the out-of-tree nct6687d (Fred78290/nct6687d) is the fix "
-            "— and blacklist nct6683 when you install it, or both can bind the same "
-            "chip and garble the readings.",
+            "Before Linux 7.5 it enables PWM writes only on Mitac OEM systems: "
+            "elsewhere the pwm files are read-only and writes are refused even as "
+            "root. That is by driver design, not a BIOS setting. From 7.5 it also "
+            "controls fans on MSI NCT6687D boards, the ASRock B850 Steel Legend "
+            "WiFi and the ASRock BC-250.",
+            "MSI boards before Linux 7.5: the out-of-tree nct6687d "
+            "(Fred78290/nct6687d) is the fix — and blacklist nct6683 when you "
+            "install it, or both can bind the same chip and garble the readings.",
         ],
         notes=(
             "Nuvoton NCT6683 family — in-kernel driver covering NCT6683D/NCT6686D/"
-            "NCT6687D. Monitoring only."
+            "NCT6687D. Monitoring only before Linux 7.5, except on Mitac systems."
         ),
     ),
     ChipGuidance(
@@ -615,18 +638,26 @@ CHIP_GUIDANCE_DB: list[ChipGuidance] = [
         in_mainline=False,
         driver_source="Fred78290/nct6687d",
         driver_url="https://github.com/Fred78290/nct6687d",
+        # Mainline commits a9a8d1de (NCT6687D) and 119efcb9 (NCT6687D-R), merged
+        # for 7.5 on 2026-12-22: the kernel's own nct6683 controls these fans.
+        mainline_since=(7, 5),
+        mainline_driver="nct6683",
         known_issues=[
-            "Out-of-tree driver — must be rebuilt after kernel updates (DKMS handles this).",
+            "From Linux 7.5 the kernel's own nct6683 driver controls the fans on "
+            "MSI boards, so nct6687d is optional there. Use one or the other. "
+            "nct6683 gives the headers no names, and changing driver changes "
+            "their ids, so your profiles need their fans added again.",
+            "nct6687d is out-of-tree — it must be rebuilt after kernel updates "
+            "(DKMS handles this).",
             "If the pwm files are read-only (-r--r--r--, 'Permission denied' even "
-            "with sudo), the in-kernel nct6683 is bound, not this driver — the "
-            "two use the same hwmon name. Blacklist nct6683 and load nct6687: "
-            "nct6687d always makes its pwm files writable. The BIOS 'Smart Fan "
-            "Mode' setting is not what makes them read-only.",
+            "with sudo), the in-kernel nct6683 of a kernel before 7.5 is bound, "
+            "not nct6687d — the two use the same hwmon name. Blacklist nct6683 and "
+            "load nct6687: nct6687d always makes its pwm files writable. The BIOS "
+            "'Smart Fan Mode' setting is not what makes them read-only.",
             "On B840/B850/B860/X870/X870E/Z890 boards (the 'msi_alt1' register "
-            "map) system-fan writes may only take effect with the [BETA] "
-            "msi_fan_brute_force=1 parameter, which also needs nct6683 "
-            "blacklisted; current builds return an I/O error (EIO) when a write "
-            "does not stick.",
+            "map), use an nct6687d build from 2026-12-28 or later: it drives the "
+            "system fans through their own control bits. Earlier builds could "
+            "need msi_fan_brute_force=1, which newer builds ignore.",
             "Never load nct6687 with force=1 on a board whose chip is an NCT679x: "
             "since nct6687d PR #174 it attaches to any chip ID in 0xD000-0xDFFF, "
             "which re-opens the collision that has bricked a CPU fan header.",
@@ -636,8 +667,8 @@ CHIP_GUIDANCE_DB: list[ChipGuidance] = [
             "X570S MPG boards and Intel 600-series onward, plus the B840/B850/"
             "B860/X870/Z890 boards that use the alternate 'msi_alt1' register map. "
             "The original 2019 X570 and AM4 300/400 MSI boards use an NCT6797D/"
-            "NCT6795D (in-kernel nct6775) instead. Requires the out-of-tree driver "
-            "for fan control."
+            "NCT6795D (in-kernel nct6775) instead. Fan control needs Linux 7.5 or "
+            "the out-of-tree driver."
         ),
     ),
     ChipGuidance(
@@ -767,6 +798,8 @@ CHIP_GUIDANCE_DB: list[ChipGuidance] = [
         chip_prefix="it8686",
         driver_name="it87",
         in_mainline=False,
+        # c6f2b176, merged for 7.5 on 2026-12-22; absent at v7.4.
+        mainline_since=(7, 5),
         driver_source="frankcrawford/it87",
         driver_url="https://github.com/frankcrawford/it87",
         bios_tips=[
@@ -775,8 +808,9 @@ CHIP_GUIDANCE_DB: list[ChipGuidance] = [
         ],
         notes=(
             "ITE IT8686E — Gigabyte AM4 400-series, X399 and some ASUS AM4 boards; "
-            "dual-chip Gigabyte boards pair it with an IT8792E. Requires the "
-            "out-of-tree driver."
+            "dual-chip Gigabyte boards pair it with an IT8792E. The kernel's own "
+            "it87 drives it from Linux 7.5; before that it needs the out-of-tree "
+            "driver."
         ),
     ),
     ChipGuidance(
@@ -971,6 +1005,27 @@ CHIP_GUIDANCE_DB: list[ChipGuidance] = [
             "you have tested your own header."
         ),
     ),
+    # IT8607E: in the kernel's own it87 from 7.5 (`b23c4785`, merged 2026-12-22;
+    # absent at v7.4). Kernel-aware like the IT8613E.
+    ChipGuidance(
+        chip_prefix="it8607",
+        driver_name="it87",
+        in_mainline=False,
+        mainline_since=(7, 5),
+        driver_source="frankcrawford/it87",
+        driver_url="https://github.com/frankcrawford/it87",
+        known_issues=[
+            "The kernel's own it87 drives the IT8607E from Linux 7.5 (commit "
+            "b23c4785). On 7.4 or earlier it needs the out-of-tree "
+            "frankcrawford/it87 build.",
+        ],
+        notes=(
+            "ITE IT8607E — mainline it87 from Linux 7.5. Which retail boards "
+            "carry this chip is not documented upstream, so treat driver "
+            "support as established and board behaviour as unverified until "
+            "you have tested your own header."
+        ),
+    ),
     # ── Out-of-tree-only ITE parts (verified 2026-08-26) ────────────────
     # Each of these appears in frankcrawford/it87's device list but is ABSENT
     # from the mainline `enum chips`, byte-verified at both the v7.2 tag and
@@ -1020,14 +1075,6 @@ CHIP_GUIDANCE_DB: list[ChipGuidance] = [
             ("it8738", "IT8738E", ()),
             ("it8655", "IT8655E", ()),
             ("it8606", "IT8606E", ()),
-            (
-                "it8607",
-                "IT8607E",
-                (
-                    "Support is queued for kernel 7.5 in hwmon-next ('hwmon: (it87) "
-                    "Add support for IT8607E', 2026-11-22); it is not in 7.4.",
-                ),
-            ),
         )
     ],
     # ── Mainline ITE parts outside the "it87" prefix (curator 2026-09-24) ──
@@ -1431,12 +1478,13 @@ def format_driver_status(
         return f"Unknown chip '{chip_name}' — driver status unavailable"
 
     mainline = chip_in_mainline(chip_name, kernel_release) if in_mainline is None else in_mainline
+    driver = guidance.driver_for(mainline)
     if loaded and mainline:
-        return f"{guidance.driver_name} loaded (mainline kernel)"
+        return f"{driver} loaded (mainline kernel)"
     if loaded and not mainline:
         return f"{guidance.driver_name} loaded (out-of-tree: {guidance.driver_source})"
     if not loaded and mainline:
-        return f"{guidance.driver_name} not loaded — try: sudo modprobe {guidance.driver_name}"
+        return f"{driver} not loaded — try: sudo modprobe {driver}"
     return f"{guidance.driver_name} not loaded — install {package_hint(guidance.driver_name)}"
 
 
@@ -1451,10 +1499,10 @@ def format_bound_driver_status(
 
     States what is bound, and appends this chip's guidance line only where that
     guidance names an OUT-OF-TREE driver other than the bound one — an MSI
-    NCT6687D the read-only in-kernel nct6683 bound, which needs nct6687d for
-    fan control. Never the reverse: an nct6683 chip the out-of-tree nct6687
-    bound must not be told to load the in-kernel driver. The daemon's
-    name-keyed guess is not printed: the observed driver supersedes it. (Since
+    NCT6687D that the in-kernel nct6683 bound on a kernel before 7.5, where it
+    is read-only and fan control needs nct6687d. Never the reverse: an nct6683
+    chip the out-of-tree nct6687 bound must not be told to load the in-kernel
+    driver. The daemon's name-keyed guess is not printed: the observed driver supersedes it. (Since
     `BRD-ac` the two agree that an unbound nct6686 belongs to nct6683.)
     """
     where = "mainline kernel" if in_mainline else "out-of-tree"
@@ -1576,17 +1624,18 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "If the pwm files are read-only (ls -l shows -r--r--r--, and writes "
             "fail with 'Permission denied' even with sudo), the in-kernel nct6683 "
             "driver is bound, not nct6687d. It names its device 'nct6687' too, and "
-            "it never enables PWM writes on MSI boards.",
+            "before Linux 7.5 it never enables PWM writes on MSI boards.",
             "Check which driver is bound: ls -l /sys/class/hwmon/hwmon*/device/"
             "driver. The out-of-tree nct6687d always makes its pwm files writable.",
-            "Fix: install the out-of-tree nct6687d (Fred78290/nct6687d) and "
+            "Fix: use Linux 7.5 or later, whose own nct6683 controls these fans, "
+            "or install the out-of-tree nct6687d (Fred78290/nct6687d) and "
             "blacklist the in-kernel driver: "
             "echo 'blacklist nct6683' | sudo tee /etc/modprobe.d/nct6683_blacklist.conf "
             "— then reboot. With both loaded they can bind the same chip and "
             "garble the readings.",
             "The BIOS 'Smart Fan Mode' setting does not make the files read-only. "
-            "If writes are accepted but the fan ignores them, see the msi_alt1 / "
-            "msi_fan_brute_force notes for this board instead.",
+            "If writes are accepted but the fan ignores them, see the msi_alt1 "
+            "notes for this board instead.",
         ],
     ),
     VendorQuirk(
@@ -1647,33 +1696,30 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
         # does not move. No `/diagnostics/hardware` field reports that, so this
         # promotes off a failed PWM verify rather than off a condition key.
         consequence="control_loss",
-        summary="MSI X870/B850 — system fans may not respond to single PWM writes",
+        # Curator 2027-01-01: nct6687d 30d12d0 (#228, merged 2026-12-28) drives
+        # the alt1 system fans through their own manual-control bits and ignores
+        # `msi_fan_brute_force`. The id is kept (acknowledgements persist it).
+        summary="MSI X870/B850 — system fans need an nct6687d build from 2026-12-28 or later",
         details=[
-            "On MSI boards that use the 'msi_alt1' register map (B840/B850/B860/"
-            "X870/X870E/Z890), system-fan writes often only take effect when the "
-            "driver writes all 7 BIOS fan-curve points. Current nct6687d builds "
-            "return an I/O error (EIO) when a write does not stick — on some "
-            "boards (e.g. PRO B850M-P WIFI) even for CPU_FAN — until brute force "
-            "is enabled.",
-            "Historically CPU_FAN and PUMP_FAN worked before the system fans did; "
-            "that is not guaranteed on current builds.",
-            "Workaround: Load the nct6687d driver with 'msi_fan_brute_force=1' "
-            "(upstream marks this parameter BETA): "
-            "sudo modprobe nct6687 msi_fan_brute_force=1",
-            "REQUIRED alongside it: blacklist the in-kernel nct6683 driver. "
-            "Upstream states this as a prerequisite — with nct6683 also loaded, "
-            "both drivers can bind the same chip, readings garble and PWM writes "
-            "fail (commonly EIO; nct6687d #202, #204). "
+            "This is for MSI boards that use the 'msi_alt1' register map (B840/B850/"
+            "B860/X870/X870E/Z890) with the out-of-tree nct6687d driver. Builds "
+            "before 2026-12-28 switched the wrong channels to manual for the system "
+            "fans, so the board's own curve could keep driving them or the write "
+            "failed with an I/O error (EIO).",
+            "Fix: update nct6687d and reboot. Newer builds drive each system fan "
+            "through its own control bit.",
+            "Only if you cannot update: load the older build with "
+            "'msi_fan_brute_force=1' ('options nct6687 msi_fan_brute_force=1' in "
+            "/etc/modprobe.d/nct6687_msi.conf). Newer builds ignore that option, so "
+            "you can remove it after updating.",
+            "On any build, blacklist the in-kernel nct6683 driver: with both "
+            "loaded they can bind the same chip, readings garble and PWM writes "
+            "fail (nct6687d #202, #204). "
             "echo 'blacklist nct6683' | sudo tee /etc/modprobe.d/nct6683_blacklist.conf",
-            "Persist across reboots with all three: "
-            "'options nct6687 msi_fan_brute_force=1' in /etc/modprobe.d/nct6687_msi.conf, "
-            "the nct6683 blacklist above, and 'nct6687' in "
-            "/etc/modules-load.d/nct6687.conf. Then reboot.",
-            "The driver snapshots all 7 original curve points before entering manual "
-            "control and restores them when automatic mode is written, when the module "
-            "is unloaded, or when its fan-control watchdog expires.",
-            "3-pin fans: set the header's fan type to DC in BIOS; no report since "
-            "brute force arrived isolates a DC-specific failure.",
+            "The driver saves the board's own fan settings before its first change "
+            "and restores them when automatic mode is written, when the module is "
+            "unloaded, or when its fan-control watchdog expires.",
+            "3-pin fans: set the header's fan type to DC in BIOS.",
         ],
     ),
     VendorQuirk(
@@ -1688,12 +1734,13 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "LiveMixer, Riptide and Lightning boards, the AM5 and Z790/Z890 "
             "Taichi boards, Z590 Taichi, most Z890 boards and the B860 Steel "
             "Legend / Lightning boards — show sensors and RPMs, but under the "
-            "in-kernel nct6683 the headers are read-only: manual PWM writes are "
-            "refused, not accepted-and-ignored.",
+            "in-kernel nct6683 the headers are normally read-only: manual PWM "
+            "writes are refused, not accepted-and-ignored.",
             "That is by driver design, not a board fault: nct6683 makes pwm "
-            "writable only for Mitac OEM customer IDs and provides no pwm_enable "
-            "attribute, so there is no in-kernel path to fan control here. Changing "
-            "BIOS settings will not help; changing driver will.",
+            "writable only for the customer IDs it lists. Linux 7.5 adds the "
+            "B850 Steel Legend WiFi and the BC-250; no other ASRock NCT6686D "
+            "board has an in-kernel path to fan control. Changing BIOS settings "
+            "will not help; changing driver will.",
             "Out-of-tree options (board-specific):\n"
             "  1. asrock-nct6683 (github.com/branchmispredictor/asrock-nct6683) — "
             "enables PWM on the boards it lists by exact name (B550 Taichi and "
@@ -1704,9 +1751,10 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "  2. nct6687d (github.com/Fred78290/nct6687d) — drives several "
             "ASRock NCT6686D boards with MSI's register map; its fan labels are "
             "MSI's, so confirm which header is which before trusting 'Pump Fan' "
-            "or 'CPU Fan'. On a B850I Lightning WiFi one developer reports the "
-            "direct PWM registers have no effect (nct6687d PR #217, unmerged) — "
-            "test before relying on it\n"
+            "or 'CPU Fan'. Some of these boards ignore the direct PWM registers, "
+            "so writes fail with an I/O error. Builds from 2026-12-22 (PR #217) "
+            "handle that on the B850I Lightning WiFi by themselves; on another "
+            "board, 'options nct6687 fan_config=asrock' tries the same method\n"
             "  3. nct6686d (github.com/s25g5d4/nct6686d) — only tested on the "
             "A620I Lightning WiFi",
             "Where the board has a second Nuvoton chip, the headers are split: "
@@ -1735,7 +1783,8 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
         details=[
             "The in-kernel nct6683 driver gives temperatures and RPMs on ASRock "
             "boards but publishes the pwm files read-only (writes are refused, "
-            "even as root) — it enables writes only on Mitac OEM systems. B550 "
+            "even as root) — of the ASRock boards it enables writes only on the "
+            "B850 Steel Legend WiFi and the BC-250, from Linux 7.5. B550 "
             "Taichi and B550 Taichi Razer Edition carry their fans on this chip.",
             "The asrock-nct6683 out-of-tree driver makes PWM writable on the ASRock "
             "boards it lists by exact name; see the NCT6686D note for the list.",
@@ -2069,11 +2118,10 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "allowlist and system fans ignore PWM writes, fan_config=msi_alt1 "
             "is the correct manual override: "
             "`sudo modprobe -r nct6687 && sudo modprobe nct6687 fan_config=msi_alt1`.",
-            "msi_fan_brute_force=1 is a SEPARATE, current [BETA] parameter — "
-            "not an older-driver alternative to fan_config. It writes all 7 "
-            "fan-curve points for system fans (not CPU or pump) and requires "
-            "blacklisting nct6683. The two parameters are orthogonal and the "
-            "same MSI boards are listed for both.",
+            "If the map is right and system fans still ignore writes, update "
+            "nct6687d: builds from 2026-12-28 drive each system fan through its "
+            "own control bit. msi_fan_brute_force=1 was for earlier builds; newer "
+            "ones ignore it. Keep nct6683 blacklisted either way.",
         ],
     ),
     VendorQuirk(
@@ -2088,9 +2136,9 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "MPG X570S EDGE MAX WIFI, MPG X570S CARBON MAX WIFI). The original "
             "2019 X570 boards (X570-A PRO, MPG X570 GAMING PLUS / EDGE / CARBON, "
             "MAG X570 TOMAHAWK) are NCT6797D instead — see that note. PWM needs "
-            "the out-of-tree `nct6687d` driver from Fred78290/nct6687d: the "
-            "in-kernel `nct6683` reads the chip but publishes the pwm files "
-            "read-only.",
+            "the out-of-tree `nct6687d` driver from Fred78290/nct6687d before "
+            "Linux 7.5, where the in-kernel `nct6683` reads the chip but publishes "
+            "the pwm files read-only. From 7.5 the in-kernel driver controls them.",
             "Blacklist nct6683 when you install nct6687d — with both loaded they "
             "can bind the same chip and garble the readings (nct6687d #204, "
             "B550-A PRO).",
@@ -2120,7 +2168,7 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "'NCT6796D-S/NCT6799D-R' (hwmon name nct6799), behind a Fintek "
             "eSPI-to-LPC bridge. Both drivers MUST be loaded concurrently to "
             "reach all fan headers; the in-kernel nct6683 reads the NCT6686D but "
-            "publishes it read-only, so writes there need nct6687d.",
+            "publishes it read-only on these boards, so writes there need nct6687d.",
             "⚠ nct6687d names the NCT6686D's channels with MSI's labels. On an "
             "X870E Taichi an owner measured its 'Pump Fan' channel driving a "
             "chassis header (CHA_FAN3/4), while the real AIO_PUMP is on the "
@@ -2444,9 +2492,9 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "(MAG MORTAR, MPG EDGE, MEG ACE, PRO-A) is auto-detected "
             "without `msi_alt1` — the default register mapping is "
             "correct for this generation.",
-            "If the pwm files are read-only, the in-kernel nct6683 is bound "
-            "instead of nct6687d (it names its device 'nct6687' too) — blacklist "
-            "nct6683 and reboot. Never force fan_config=msi_alt1 on these "
+            "If the pwm files are read-only, the in-kernel nct6683 of a kernel "
+            "before 7.5 is bound instead of nct6687d (it names its device 'nct6687' "
+            "too) — blacklist nct6683 and reboot. Never force fan_config=msi_alt1 on these "
             "boards: it reads the wrong registers and every SYS fan reads 0 RPM "
             "(upstream #167).",
             "Distinct from MSI Z890 boards, which need `msi_alt1` — "
@@ -2481,10 +2529,10 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "are accepted but fan RPM does not change, or fan-tach "
             "values read back as 0 / 65535. Check "
             "`sudo dmesg | grep 'active fan config'`.",
-            "Several Z890 boards (e.g. MAG Z890 TOMAHAWK WIFI, PRO Z890-P WIFI) "
-            "also needed msi_fan_brute_force=1, with nct6683 blacklisted, "
-            "before system-fan writes stuck (nct6687d #148, #185) — see the "
-            "brute-force note.",
+            "On builds before 2026-12-28 several Z890 boards (e.g. MAG Z890 "
+            "TOMAHAWK WIFI, PRO Z890-P WIFI) also needed msi_fan_brute_force=1 "
+            "before system-fan writes stuck (nct6687d #148, #185). Newer builds "
+            "ignore that option: update, and keep nct6683 blacklisted.",
             "Same NCT6687DR chip ships on MSI AMD X870/X870E boards, "
             "but this quirk is Intel-scoped — the AMD case is covered "
             "by the existing AM5 800-series MSI quirk.",
@@ -2889,10 +2937,12 @@ def verification_guidance(
         if "micro-star" in vendor_lower:
             return (
                 "The board's EC reclaimed fan control. On MSI boards that use the "
-                "msi_alt1 register map (B840/B850/B860/X870/X870E/Z890), load nct6687 "
-                "with 'msi_fan_brute_force=1' and blacklist nct6683 — it writes the "
-                "duty into all 7 BIOS curve points so the EC's curve cannot pull it "
-                "back. The BIOS 'Smart Fan Mode' setting is not a known cause."
+                "msi_alt1 register map (B840/B850/B860/X870/X870E/Z890), update the "
+                "out-of-tree nct6687d driver to a build from 2026-12-28 or later and "
+                "keep nct6683 blacklisted: it switches each system fan to manual "
+                "through its own control bit. Only an earlier build needs "
+                "'msi_fan_brute_force=1', which newer builds ignore. The BIOS 'Smart "
+                "Fan Mode' setting is not a known cause."
             )
         return (
             "The BIOS or EC firmware reclaimed fan control (pwm_enable reverted to "
@@ -2919,9 +2969,9 @@ def verification_guidance(
         if "asrock" in vendor_lower and chip_lower.startswith("nct6"):
             return (
                 "PWM writes were accepted but fan speed did not change. Note this "
-                "is not the in-kernel nct6683 failure mode — that driver publishes "
-                "pwm read-only on ASRock systems, so its headers are refused "
-                "outright rather than accepted. Accepted-but-ineffective writes "
+                "is not the usual in-kernel nct6683 failure mode — on most ASRock "
+                "boards that driver publishes pwm read-only, so its headers are "
+                "refused outright rather than accepted. Accepted-but-ineffective writes "
                 "point at an out-of-tree driver bound to a board it does not fully "
                 "match, a header wired to a different chip than you expect, or a "
                 "BIOS override. Try another out-of-tree driver: asrock-nct6683, "

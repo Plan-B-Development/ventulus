@@ -594,6 +594,7 @@ def build_member_candidates(
     display_name,
     fallback_name,
     kernel_release: str | None = None,
+    bound_drivers: Mapping[str, str] | None = None,
 ) -> list[dict]:
     """Rows for the member-picker: every fan output that may be controlled.
 
@@ -716,7 +717,9 @@ def build_member_candidates(
         tip_parts = [f"ID: {header.id}"]
         if header.chip_name:
             tip_parts.append(f"Chip: {header.chip_name}")
-            driver = driver_line(header.chip_name, kernel_release)
+            driver = driver_line(
+                header.chip_name, kernel_release, (bound_drivers or {}).get(header.device_id)
+            )
             if driver:
                 tip_parts.append(f"Driver: {driver}")
         if presence != FanPresence.PRESENT:

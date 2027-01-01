@@ -256,6 +256,44 @@ def test_driver_tooltips_follow_the_kernel_the_daemon_runs_on(qtbot):
     assert "Driver: it87 (frankcrawford/it87)" in picker_tip(None)
 
 
+def test_driver_tooltips_name_the_driver_that_is_bound(qtbot):
+    """On Linux 7.5 the kernel's nct6683 is the default for an MSI NCT6687D, but
+    a user who keeps nct6687d must still see nct6687d on both tooltips."""
+    dev = "nct6687.2592"
+    header = HwmonHeader(
+        id=f"hwmon:nct6687:{dev}:pwm1:CPU Fan", chip_name="nct6687", device_id=dev, is_writable=True
+    )
+
+    def tips(bound: str | None) -> tuple[str, str]:
+        state = AppState()
+        chip = HwmonChipInfo(chip_name="nct6687", device_id=dev, bound_driver=bound)
+        DiagnosticsService(state).set_hw_diagnostics(
+            HardwareDiagnosticsResult(
+                hwmon=HwmonDiagnostics(chips_detected=[chip]), kernel_release="7.5.0"
+            )
+        )
+        state.set_hwmon_headers([header])
+        page = OverviewPage(state=state)
+        qtbot.addWidget(page)
+        state.set_fans([FanReading(id=header.id, source="hwmon", rpm=900, age_ms=50)])
+        (row,) = build_member_candidates(
+            [],
+            [header],
+            capabilities=None,
+            display_name=lambda x: x,
+            fallback_name=lambda x: x,
+            kernel_release=state.kernel_release,
+            bound_drivers=state.bound_drivers,
+        )
+        return page._fan_table.item(0, 1).toolTip(), row["tooltip"]
+
+    for tip in tips("nct6687"):
+        assert "Driver: nct6687 (Fred78290/nct6687d)" in tip
+    for bound in ("nct6683", None):
+        for tip in tips(bound):
+            assert "Driver: nct6683 (mainline)" in tip
+
+
 # ── One list of expected chips ───────────────────────────────────────────────
 
 

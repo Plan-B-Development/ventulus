@@ -135,9 +135,11 @@ ports directly.
 
 **Fan chip:** the Nuvoton NCT6687D, the same chip MSI uses on every generation (it
 reports `0xd592`), with the **default** EC register map. The in-kernel `nct6683`
-driver enumerates the chip and reads sensors, but publishes every `pwmN` read-only on
-MSI boards (and names its device `nct6687`, the same as the out-of-tree driver). Fan
-control needs the out-of-tree `Fred78290/nct6687d` driver, with `nct6683` blacklisted, then a reboot (a
+driver enumerates the chip and reads sensors, but before Linux 7.5 it publishes every
+`pwmN` read-only on MSI boards (and names its device `nct6687`, the same as the
+out-of-tree driver). Linux 7.5 controls the fans itself (merged, not released yet:
+[what changes](19_Hardware_Compatibility.md#msi-nct6687d)). Before it, fan control needs the
+out-of-tree `Fred78290/nct6687d` driver, with `nct6683` blacklisted, then a reboot (a
 blacklist does not unload a module already loaded). The manual's
 [Driver Setup](../manual/driver-setup.md#step-3--install-the-driver) has the steps.
 
@@ -147,7 +149,7 @@ register layout: `msi_alt1` is not needed and not auto-enabled. Never force it o
 Z690/Z790, or every SYS_FAN reads 0 RPM.
 
 No BIOS setting makes the headers writable. If they are read-only, the in-kernel
-`nct6683` is bound: check with `ls -l /sys/class/hwmon/hwmon*/device/driver`.
+`nct6683` of a kernel before 7.5 is bound: check with `ls -l /sys/class/hwmon/hwmon*/device/driver`.
 
 In 2023 the in-kernel `nct6683` found the NCT6687D on an **MPG Z790 EDGE WIFI**
 (MS-7D91) but exposed no sensors, while the out-of-tree `nct6687` worked with its
@@ -175,9 +177,10 @@ echo 'options nct6687 fan_config=msi_alt1' | sudo tee /etc/modprobe.d/nct6687.co
 sudo modprobe -r nct6687 && sudo modprobe nct6687
 ```
 
-Several Z890 boards (MAG Z890 TOMAHAWK WIFI, PRO Z890-P WIFI) also needed
-`msi_fan_brute_force=1`, with `nct6683` blacklisted, before system-fan writes stuck;
-the setup is in the [MSI notes](19_Hardware_Compatibility.md#msi-nct6687d). The GUI's
+Use an `nct6687d` build from 2026-12-28 or later, with `nct6683` blacklisted: on earlier
+ones several Z890 boards (MAG Z890 TOMAHAWK WIFI, PRO Z890-P WIFI) needed
+`msi_fan_brute_force=1`, which newer builds ignore, before system-fan writes stuck. See
+the [MSI notes](19_Hardware_Compatibility.md#msi-nct6687d). The GUI's
 System State page shows this guidance on MSI boards whose `board_name` contains
 `Z890`.
 
@@ -347,7 +350,7 @@ never under `/sys/class/hwmon`. The daemon uses `coretemp`.
 4. **Watch for BIOS reclaim:** the daemon's `pwm_enable` watchdog detects firmware
    switching a header out of manual mode and re-asserts it. The remedy is per vendor:
    on Gigabyte, a current it87 driver build (Full Speed is a fail-safe, not a fix);
-   `msi_fan_brute_force=1` on MSI Z890; on ASUS and ASRock no BIOS setting is known to
+   an `nct6687d` build from 2026-12-28 or later on MSI Z890; on ASUS and ASRock no BIOS setting is known to
    stop it. Read-only headers are a different problem: the driver, not the BIOS.
 5. **Z890:** if PWM writes are accepted but fans do not change speed, try
    `fan_config=msi_alt1` before assuming the board is unsupported.

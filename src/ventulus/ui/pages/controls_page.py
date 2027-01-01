@@ -2171,6 +2171,7 @@ class ControlsPage(QWidget):
                 display_name=self._state.fan_display_name,
                 fallback_name=self._state.fan_fallback_name,
                 kernel_release=self._state.kernel_release,
+                bound_drivers=self._state.bound_drivers,
             )
 
         assigned_elsewhere = assigned_elsewhere_map(profile.controls, control_id)

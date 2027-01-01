@@ -72,11 +72,13 @@ driver, not the board:
 
 - **The bound driver is monitoring-only for the chip.** The usual case is the
   in-kernel `nct6683`, which covers the NCT6683D, NCT6686D and NCT6687D on many MSI
-  and ASRock boards. It publishes `pwmN` read-only on every board except Mitac OEM
-  systems and has no `pwmN_enable` at all, so no BIOS setting unlocks it.
+  and ASRock boards. Before Linux 7.5 it publishes `pwmN` read-only on every board except
+  Mitac OEM systems and has no `pwmN_enable` at all, so no BIOS setting unlocks it. From
+  7.5 it controls fans on MSI NCT6687D boards, the ASRock B850 Steel Legend WiFi and the
+  ASRock BC-250.
   `ls -l /sys/class/hwmon/hwmon*/device/driver` shows which driver is bound; the
   device name does not, because the out-of-tree drivers use the same names.
-  - **MSI (NCT6687D):** install the out-of-tree `Fred78290/nct6687d` driver and blacklist `nct6683`, then
+  - **MSI (NCT6687D):** use Linux 7.5 or later, or install the out-of-tree `Fred78290/nct6687d` driver and blacklist `nct6683`, then
     reboot. With both loaded they can bind the same chip and garble readings.
   - **ASRock (NCT6686D / NCT6683D):** the fans on that chip need a board-specific
     out-of-tree driver, for example `asrock-nct6683` for the boards it lists, or

@@ -360,8 +360,9 @@ def _base_conditions(diag: HardwareDiagnosticsResult) -> list[dict]:
                     "the out-of-tree it87 driver current "
                     f"({update_hint('it87')}; its 2026-08-24 fixes address the "
                     "firmware logic that retakes headers); on MSI "
-                    "B840/B850/B860/X870/Z890 boards load nct6687 with "
-                    "msi_fan_brute_force=1; otherwise see the board notes below. "
+                    "B840/B850/B860/X870/Z890 boards update nct6687d to a build "
+                    f"from 2026-12-28 or later ({update_hint('nct6687')}); "
+                    "otherwise see the board notes below. "
                     "Never give a BIOS curve a 0% point. Then re-test."
                 ),
                 "doc_url": _HW_COMPAT_URL,

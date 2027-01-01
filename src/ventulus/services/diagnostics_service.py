@@ -345,6 +345,12 @@ class DiagnosticsService(QObject):
             self._state.set_board_layout(result.board_layout)
             if result.kernel_release:
                 self._state.kernel_release = result.kernel_release
+            if result.hwmon.chips_detected:
+                self._state.bound_drivers = {
+                    c.device_id: c.bound_driver
+                    for c in result.hwmon.chips_detected
+                    if c.device_id and c.bound_driver
+                }
         # Last, so a listener reads the cache, its time and the board together.
         self.hw_diagnostics_changed.emit()
 

@@ -277,7 +277,7 @@ _AKMOD_NOTE = (
 
 def _after_install(driver: OutOfTreeDriver) -> tuple[str, ...]:
     """Steps every family needs once the module is installed. nct6687d's packages
-    neither blacklist the in-kernel nct6683 (which binds the same chip read-only)
+    neither blacklist the in-kernel nct6683 (which binds the same chip)
     nor load nct6687 at boot; the daemon package's modules-load file covers it87."""
     if driver.module != "nct6687":
         return ()
@@ -291,8 +291,10 @@ def _after_install_notes(driver: OutOfTreeDriver) -> tuple[str, ...]:
     if driver.module != "nct6687":
         return ()
     return (
-        "The last two lines keep the in-kernel nct6683 from binding the chip "
-        "read-only and load nct6687 at every boot. Reboot afterwards.",
+        "The last two lines keep the in-kernel nct6683 from binding the same chip "
+        "and load nct6687 at every boot. Reboot afterwards.",
+        "From Linux 7.5 the in-kernel nct6683 controls fans on MSI boards by itself, "
+        "so nct6687d is optional there. Use one or the other.",
     )
 
 

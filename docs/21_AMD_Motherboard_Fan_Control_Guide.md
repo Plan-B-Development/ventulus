@@ -35,9 +35,9 @@ servers](19_Hardware_Compatibility.md#branded-workstations-and-servers).
 | AMD Platform | Typical Boards | Common Linux Driver Path | Notes |
 |---|---|---|---|
 | **AM4 400-series** (B450, X470) | ASUS PRIME X470-PRO, ROG STRIX B450/X470 -E/-F/-I; MSI B450/X470; Gigabyte AORUS B450/X470; ASRock B450/X470 | `nct6775` (mainline) on the MSI and ASRock boards (NCT6779D / NCT6792D / NCT6795D / NCT6797D); `frankcrawford/it87` on Gigabyte (IT8686E + IT8792E) **and on ASUS**, whose AM4 300/400-series boards carry an ITE IT8665E; `asus_wmi_sensors` / `asus_ec_sensors` for extra ASUS sensors (read-only) | The hazards are the NCT6797D-vs-`nct6687` [chip-ID collision](19_Hardware_Compatibility.md#the-nct679x-chip-id-collision) on MSI and the [ASUS WMI firmware bug](#sensor-drivers-are-not-the-control-path) |
-| **AM4 500-series** (X570, B550, A520) | ASUS X570/B550, MSI B550/X570, Gigabyte X570/B550, ASRock X570/B550 | `nct6775` (ASUS, ASRock, MSI's original X570 boards); `Fred78290/nct6687d` on MSI B550 and X570S boards; `frankcrawford/it87` on Gigabyte; `nct6683` (read-only) for the B550 Taichi's EC | All four Super-I/O families ship in this generation, and each vendor uses a different one |
-| **AM5 600-series** (X670E, X670, B650E, B650, A620) | ASUS X670/B650, MSI B650/X670, ASRock A620/B650/X670, Gigabyte X670/B650 | `nct6775` (ASUS NCT6799D, ASRock NCT6796D-S); `Fred78290/nct6687d` (MSI); `frankcrawford/it87` (Gigabyte); ASRock NCT6686D boards need `asrock-nct6683` or `nct6687d` for PWM; plus ASUS EC helpers | Out-of-tree drivers become near-mandatory; monitoring often works before control does |
-| **AM5 800-series** (X870E, X870, B850, B840) | ASUS X870/B850, MSI X870/B850, Gigabyte X870/B850, ASRock X870/B850 | `nct6775` (ASUS NCT6701D, reported as `nct6799`); `Fred78290/nct6687d` with the msi_alt1 map (MSI); `frankcrawford/it87` (Gigabyte); ASRock mixes NCT6796D-S and NCT6686D | The hardest generation on Linux: expect model-specific exceptions |
+| **AM4 500-series** (X570, B550, A520) | ASUS X570/B550, MSI B550/X570, Gigabyte X570/B550, ASRock X570/B550 | `nct6775` (ASUS, ASRock, MSI's original X570 boards); `Fred78290/nct6687d` (or Linux 7.5) on MSI B550 and X570S boards; `frankcrawford/it87` on Gigabyte; `nct6683` (read-only) for the B550 Taichi's EC | All four Super-I/O families ship in this generation, and each vendor uses a different one |
+| **AM5 600-series** (X670E, X670, B650E, B650, A620) | ASUS X670/B650, MSI B650/X670, ASRock A620/B650/X670, Gigabyte X670/B650 | `nct6775` (ASUS NCT6799D, ASRock NCT6796D-S); `Fred78290/nct6687d` or Linux 7.5 (MSI); `frankcrawford/it87` (Gigabyte); ASRock NCT6686D boards need `asrock-nct6683` or `nct6687d` for PWM; plus ASUS EC helpers | Out-of-tree drivers become near-mandatory; monitoring often works before control does |
+| **AM5 800-series** (X870E, X870, B850, B840) | ASUS X870/B850, MSI X870/B850, Gigabyte X870/B850, ASRock X870/B850 | `nct6775` (ASUS NCT6701D, reported as `nct6799`); `Fred78290/nct6687d` with the msi_alt1 map, or Linux 7.5 (MSI); `frankcrawford/it87` (Gigabyte); ASRock mixes NCT6796D-S and NCT6686D | The hardest generation on Linux: expect model-specific exceptions |
 
 ## ASUS
 
@@ -181,9 +181,10 @@ the two NCT6687D drivers apart, because the in-kernel `nct6683` also names the d
 `nct6687`.
 
 **Read-only headers mean the wrong driver.** On an NCT6687D board the in-kernel
-`nct6683` may load and show sensors, but it publishes every `pwmN` read-only (it
-enables writes only on Mitac OEM systems). Install the out-of-tree `Fred78290/nct6687d` driver and blacklist
-`nct6683`: with both loaded they can bind the same chip at once, which garbles readings
+`nct6683` may load and show sensors, but before Linux 7.5 it publishes every `pwmN`
+read-only. Use Linux 7.5 or later, whose own driver controls these fans (merged, not
+released yet: [what changes](19_Hardware_Compatibility.md#msi-nct6687d)), or install the
+out-of-tree `Fred78290/nct6687d` driver and blacklist `nct6683`: with both loaded they can bind the same chip at once, which garbles readings
 and makes writes fail ([nct6687d #204](https://github.com/Fred78290/nct6687d/issues/204),
 B550-A PRO). No BIOS setting is involved. The commands are in
 [Driver Setup](../manual/driver-setup.md#step-3--install-the-driver). One confirmed
@@ -194,13 +195,13 @@ map ([nct6687d #3](https://github.com/Fred78290/nct6687d/issues/3)).
 
 The AM5 600-series boards (MAG B650 TOMAHAWK WIFI, MAG X670E TOMAHAWK WIFI, MPG X670E
 CARBON WIFI, MPG B650 CARBON WIFI, PRO X670-P WIFI) use the NCT6687D's **default**
-register map. Use the out-of-tree `Fred78290/nct6687d` driver, blacklist `nct6683`, and **never** force
+register map. Before Linux 7.5, use the out-of-tree `Fred78290/nct6687d` driver, blacklist `nct6683`, and **never** force
 `fan_config=msi_alt1` here: it makes every SYS_FAN read 0 RPM
 ([nct6687d #167](https://github.com/Fred78290/nct6687d/issues/167)). The chip-ID
 collision does not apply to these boards: their chip reports `0xd592`, and the brick
 scenario needs `nct6687` claiming an NCT679x.
 
-### AM5 800-series: msi_alt1 and brute force
+### AM5 800-series: the msi_alt1 map
 
 The B840 / B850 / B860 / X870 / X870E / Z890 boards use the same NCT6687D with a
 different EC register layout, "msi_alt1" (monitoring tools label these boards
@@ -220,28 +221,17 @@ sudo modprobe nct6687 fan_config=msi_alt1
 sudo tee /etc/modprobe.d/nct6687.conf <<<'options nct6687 fan_config=msi_alt1'
 ```
 
-On these boards the EC's own curve can keep driving the system fans after a single PWM
-write. `msi_fan_brute_force=1` (upstream marks it BETA) writes the duty into all 7
-BIOS curve points instead, saving and restoring the originals. It is a separate,
-current parameter, not a legacy alternative to `fan_config`, and it **requires
-`nct6683` to be blacklisted**. Several boards needed it before system-fan writes stuck:
-PRO X870E-P WIFI, MAG X870E TOMAHAWK WIFI, PRO Z890-P WIFI, MAG Z890 TOMAHAWK WIFI, and
-PRO B850M-P WIFI, where current builds returned `EIO` even for CPU_FAN until it was on
-([nct6687d #107](https://github.com/Fred78290/nct6687d/issues/107),
-[#148](https://github.com/Fred78290/nct6687d/issues/148),
-[#185](https://github.com/Fred78290/nct6687d/issues/185),
-[#202](https://github.com/Fred78290/nct6687d/issues/202)). The three-file setup and
-the warning about forcing `msi_alt1` on other series are in the
+Use an `nct6687d` build **from 2026-12-28 or later** on these boards. Earlier builds
+switched the wrong channels to manual when they took a system fan, so the EC's own curve
+could keep driving it, or the write failed with `EIO` (on a PRO B850M-P WIFI even for
+CPU_FAN, [nct6687d #202](https://github.com/Fred78290/nct6687d/issues/202)). From
+[PR #228](https://github.com/Fred78290/nct6687d/pull/228) each system fan goes through its
+own control bit. The older builds' workaround, `msi_fan_brute_force=1`, is ignored by newer
+ones. `nct6683` must stay blacklisted on any build. The setup and the warning about forcing
+`msi_alt1` on other series are in the
 [MSI notes](19_Hardware_Compatibility.md#msi-nct6687d).
 
-### Known limitations
-
-- On the msi_alt1 boards, **CPU_FAN** and **PUMP_FAN** have often worked before
-  **SYS_FAN** did. That is not guaranteed on current builds: on a PRO B850M-P WIFI even
-  CPU_FAN returned `EIO` until brute force was enabled
-  ([nct6687d #202](https://github.com/Fred78290/nct6687d/issues/202)).
-- **3-pin DC fans** need the header's fan type set to DC in the BIOS. No report since
-  brute force arrived isolates a DC-specific failure.
+**3-pin DC fans** need the header's fan type set to DC in the BIOS.
 
 ## ASRock
 
@@ -279,11 +269,15 @@ ASRock's AM5 boards split by family, per the block diagrams in ASRock's manuals:
   and B850I Lightning WiFi): **NCT6686D only**. The exception is the **B850M Steel
   Legend WiFi**, which has an NCT6796D-S like the Pro RS family below. The in-kernel
   `nct6683` reads the NCT6686D (some boards need `force=1`) but publishes PWM
-  **read-only**, so writes are refused. PWM needs an out-of-tree driver:
+  **read-only**, so writes are refused. The one exception is the **B850 Steel Legend
+  WiFi** from Linux 7.5 (merged, not released yet). Otherwise PWM needs an out-of-tree
+  driver:
   `asrock-nct6683` lists A620I / B650I Lightning WiFi, X670E Steel Legend and B650E
   Steel Legend WiFi by exact name; `nct6687d` works on the B650 LiveMixer
   ([#103](https://github.com/Fred78290/nct6687d/issues/103)) and others, with MSI's
-  register map and fan labels; `nct6686d` is tested by its author only on the A620I
+  register map and fan labels, and from 2026-12-22 on the B850I Lightning WiFi, through its
+  fan curve (`fan_config=asrock` tries that on another board whose writes fail);
+  `nct6686d` is tested by its author only on the A620I
   Lightning WiFi.
 - **Pro RS / Pro-A / Challenger / PG Lightning / HDV** (B650 / B650M Pro RS, X670E Pro
   RS, X670E PG Lightning, A620M Pro RS, B650M-HDV/M.2; B850 / B850M / X870 Pro RS,
@@ -346,7 +340,7 @@ each supports. Two things to know first:
   speeds and voltages. Some boards need the driver option `options nct6683 force=1`,
   in `/etc/modprobe.d/nct6683.conf`, because the driver binds only known customer IDs
   (how: [Setting a driver option or a kernel parameter](19_Hardware_Compatibility.md#setting-a-driver-option-or-a-kernel-parameter)).
-  It never makes PWM writable, so sensor readings do not mean the fans can be
+  `force=1` does not make PWM writable, so sensor readings do not mean the fans can be
   controlled.
 - **`sensors-detect` does not know the chip.** It reports "Found unknown chip with ID
   0xd441" for the NCT6686D on boards such as the X670E Steel Legend, Z890I Nova, Z890
@@ -360,7 +354,8 @@ each supports. Two things to know first:
 2. Headers on the NCT67xx chip (`nct6798` / `nct6799` / `nct6792` / `nct6779`) are
    writable under `nct6775`. Test one on a non-critical chassis fan.
 3. Headers on the NCT6686D / NCT6683D are read-only under the in-kernel `nct6683`
-   (`ls -l` shows `-r--r--r--`). Try the alternative driver that lists your board.
+   (`ls -l` shows `-r--r--r--`), except on the B850 Steel Legend WiFi from Linux 7.5. Try
+   the alternative driver that lists your board.
 4. Report what you find: ASRock driver support is changing quickly.
 
 ## Gigabyte
@@ -380,7 +375,7 @@ a primary chip with a secondary that carries extra headers:
 | AM4 400-series | X470 AORUS ULTRA GAMING, X470 AORUS GAMING 5/7 WIFI, B450 AORUS PRO / PRO WIFI / PRO-CF: **IT8686E** at `0x0a40` + **IT8792E** at `0x0a60`. On the B450 AORUS PRO the IT8792E carries no fan header, so a missing secondary costs temperatures and voltages, not fans | |
 | AM4 500-series | X570 AORUS MASTER / PRO / PRO WIFI / ULTRA / XTREME, B550 AORUS MASTER / PRO, B550 VISION D: **IT8688E + IT8792E**. The X570S refresh (X570S AERO G, X570S AORUS MASTER): **IT8689E + IT87952E** | B550M AORUS PRO, B550I AORUS PRO AX: IT8688E only |
 | AM5 600-series | X670E AORUS MASTER, X670E AORUS PRO X: **IT8689E + IT8792E** (hwmon `it8792`, not `it87952`; [#96](https://github.com/frankcrawford/it87/issues/96) dmesg: "Found IT8792E/IT8795E chip at 0xa60, revision 3"). On the MASTER, SYS_FAN7_PUMP / SYS_FAN8_PUMP sit on an ITE IT5701 behind the IT8792E ([LibreHardwareMonitor PR #2587](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2587), Windows; no Linux report yet) | X670 AORUS ELITE AX, X670 / B650 GAMING X AX: IT8689E only (it87 SIV catalogue) |
-| AM5 800-series | X870E AORUS PRO / ELITE X3D / MASTER / XTREME AI TOP, B850 AI TOP, X870 AORUS ELITE WIFI7, X870 AORUS STEALTH ICE: **IT8696E + IT87952E**. Per the it87 SIV catalogue alone, the same pair on the 2026 boards: X870 / B850 AORUS ELITE X3D, X870E EAGLE (X3D) WIFI7, X870E AERO X3D (DARK) WOOD, X870 AORUS TACHYON ICE, X870E AORUS XTREME X3D AI TOP, X870 / B850 AORUS STEALTH | X870E AORUS ELITE WIFI7, X870 EAGLE WIFI7, B850M AORUS STEALTH (ICE): IT8696E only |
+| AM5 800-series | X870E AORUS PRO / ELITE X3D / MASTER / XTREME AI TOP, B850 AI TOP, X870 AORUS ELITE WIFI7, X870 AORUS STEALTH ICE: **IT8696E + IT87952E**. Per the it87 SIV catalogue alone, the same pair on the 2026 boards: X870 / B850 AORUS ELITE X3D, X870E EAGLE X3D WIFI7, X870E AERO X3D (DARK) WOOD, X870 AORUS TACHYON ICE, X870E AORUS XTREME X3D AI TOP, X870 / B850 AORUS STEALTH | X870E AORUS ELITE WIFI7, X870 EAGLE WIFI7, X870E EAGLE WIFI7, B850M AORUS STEALTH (ICE): IT8696E only |
 
 The Threadripper boards (X399, TRX40, TRX50) are in the
 [Hardware Compatibility Guide](19_Hardware_Compatibility.md#amd-platform--typical-chip-mapping).

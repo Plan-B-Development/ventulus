@@ -237,6 +237,9 @@ class AppState(QObject):
         # mainline from 7.1). Kept across a read that lacks it: the kernel does
         # not change mid-session.
         self.kernel_release: str | None = None
+        # The driver bound to each Super-I/O chip, by device id, from the latest
+        # such read that lists chips: the same tooltips name it over the guess.
+        self.bound_drivers: dict[str, str] = {}
 
         # Per-sensor session min/max tracker (resets on reconnect)
         self.session_stats = SessionStatsTracker()

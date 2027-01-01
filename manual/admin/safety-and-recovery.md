@@ -54,7 +54,9 @@ it, and what is left to you.
 - **Taking a header from the BIOS.** A profile or a fan test switches a header to
   manual mode, and from then on the BIOS's own fan curve no longer runs it. The
   daemon's rules take over, and every stop gives the header back as the daemon found
-  it. If another program still held it in manual mode at that moment, it goes back to
+  it. On many ITE chips (most Gigabyte boards) that includes the starting speed of the
+  BIOS curve, which a manual speed overwrites. If the daemon cannot put it back, its
+  journal says so, and a reboot lets the BIOS set the curve up again. If another program still held it in manual mode at that moment, it goes back to
   manual mode, not to the BIOS, and the **System State** page shows **Header was
   already in manual mode**. A header your
   profile does not control stays with the BIOS, whose curve reads its own sensor; the

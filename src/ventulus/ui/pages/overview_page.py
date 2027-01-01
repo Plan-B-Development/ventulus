@@ -390,6 +390,7 @@ class OverviewPage(QWidget):
             name_fn,
             freshness=self._freshness_judge(),
             kernel_release=self._state.kernel_release if self._state else None,
+            bound_drivers=self._state.bound_drivers if self._state else None,
         )
         self._clear_cell_widgets(self._fan_table, _FAN_FRESH_COL)
         self._fan_table.setRowCount(len(rows))
