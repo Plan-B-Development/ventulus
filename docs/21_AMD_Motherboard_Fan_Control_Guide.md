@@ -212,11 +212,14 @@ edition can be missing while its sibling is listed. Check the source rather than
 point-in-time count.
 
 If your board is in those series, is not on the list, and its system fans do not
-respond to PWM writes, set the map yourself:
+respond to PWM writes, set the map yourself, with the daemon stopped while the driver
+reloads:
 
 ```bash
+sudo systemctl stop ventulusd
 sudo modprobe -r nct6687
 sudo modprobe nct6687 fan_config=msi_alt1
+sudo systemctl start ventulusd
 # persist:
 sudo tee /etc/modprobe.d/nct6687.conf <<<'options nct6687 fan_config=msi_alt1'
 ```

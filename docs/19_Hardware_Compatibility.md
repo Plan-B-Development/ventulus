@@ -1200,14 +1200,23 @@ reloaded or the machine rebooted before it does anything.
 1. Put the line in a file named after the module, for example
    `echo 'options it87 ignore_resource_conflict=1' | sudo tee /etc/modprobe.d/it87.conf`.
    The option is read each time the module loads, so it lasts across reboots.
-2. Apply it: reboot, or reload the module now with
-   `sudo modprobe -r it87 && sudo modprobe it87`. If you added the module to your
-   initramfs, also run `sudo mkinitcpio -P`, or the copy loaded at boot keeps the old
-   settings.
-3. Restart the daemon so it adopts the driver's fan headers:
-   `sudo systemctl restart ventulusd`. The same applies to any PWM driver
-   you load, reload or update while the daemon is running: until the restart, its
-   headers can be seen but not controlled.
+2. Apply it: reboot, or reload the module now **with the daemon stopped**:
+
+   ```bash
+   sudo systemctl stop ventulusd
+   sudo modprobe -r it87 && sudo modprobe it87
+   sudo systemctl start ventulusd
+   ```
+
+   If you added the module to your initramfs, also run `sudo mkinitcpio -P`, or the copy
+   loaded at boot keeps the old settings.
+
+Stop the daemon before you unload or reload **any** driver that controls fans. The stop
+gives every header back to the BIOS first, and the start finds the headers the driver
+then has. Under a running daemon the kernel can give a driver's old `hwmon` number to
+another chip, and the daemon would then set that chip's fans instead. A driver you load
+for the first time needs only `sudo systemctl restart ventulusd` afterwards: until then
+its headers can be seen but not controlled.
 
 Typing the option on the command line (`sudo modprobe it87 ignore_resource_conflict=1`)
 works for this boot only. The daemon package asks for `it87` and `nct6775` at every boot

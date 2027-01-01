@@ -398,7 +398,8 @@ Setting a parameter, at a glance:
 Every change above is reversible:
 
 ```bash
-# 1. Unload the module
+# 1. Stop the daemon, so that it hands every header back, then unload the module
+sudo systemctl stop ventulusd
 sudo modprobe -r it87          # or: nct6687
 
 # 2. Remove the driver (DKMS uninstalls the module from all kernels). Arch:

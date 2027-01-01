@@ -2116,8 +2116,10 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "attempt on an earlier-series board, remove it.",
             "If your board IS in one of those series but is missing from the "
             "allowlist and system fans ignore PWM writes, fan_config=msi_alt1 "
-            "is the correct manual override: "
-            "`sudo modprobe -r nct6687 && sudo modprobe nct6687 fan_config=msi_alt1`.",
+            "is the correct manual override. Stop the daemon while the driver reloads: "
+            "`sudo systemctl stop ventulusd; "
+            "sudo modprobe -r nct6687 && sudo modprobe nct6687 fan_config=msi_alt1; "
+            "sudo systemctl start ventulusd`.",
             "If the map is right and system fans still ignore writes, update "
             "nct6687d: builds from 2026-12-28 drive each system fan through its "
             "own control bit. msi_fan_brute_force=1 was for earlier builds; newer "
@@ -2521,9 +2523,10 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "fan-tach register addressing. Current builds of the out-of-tree "
             "driver enable it automatically for the Z890 boards on that list.",
             "If your specific Z890 SKU is NOT yet on the upstream "
-            "allowlist, load the driver with fan_config=msi_alt1: "
-            "`sudo modprobe -r nct6687 && sudo modprobe nct6687 "
-            "fan_config=msi_alt1`. Persist via /etc/modprobe.d/nct6687.conf: "
+            "allowlist, load the driver with fan_config=msi_alt1. Stop the daemon "
+            "while it reloads: `sudo systemctl stop ventulusd; "
+            "sudo modprobe -r nct6687 && sudo modprobe nct6687 fan_config=msi_alt1; "
+            "sudo systemctl start ventulusd`. Persist via /etc/modprobe.d/nct6687.conf: "
             "`options nct6687 fan_config=msi_alt1`.",
             "Symptoms of msi_alt1 being needed-but-missing: PWM writes "
             "are accepted but fan RPM does not change, or fan-tach "

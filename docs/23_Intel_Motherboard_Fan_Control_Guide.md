@@ -170,11 +170,14 @@ WHITE / PZ edition can be missing while its sibling is listed.
 - Fan tachometer readings are stuck at 0 or 65535.
 - `sudo dmesg | grep 'active fan config'` shows `default` on a Z890 board.
 
-If your board is not on the list, load the driver with the alt1 map:
+If your board is not on the list, load the driver with the alt1 map, with the daemon
+stopped while it reloads:
 
 ```bash
 echo 'options nct6687 fan_config=msi_alt1' | sudo tee /etc/modprobe.d/nct6687.conf
+sudo systemctl stop ventulusd
 sudo modprobe -r nct6687 && sudo modprobe nct6687
+sudo systemctl start ventulusd
 ```
 
 Use an `nct6687d` build from 2026-12-28 or later, with `nct6683` blacklisted: on earlier

@@ -176,8 +176,8 @@ sudo modprobe nct6775
 - **What it changes:** loads a kernel module so the chip's hwmon device appears. It
   does not change fan speeds. Its temperatures and fan speeds appear after **Rescan
   Hardware**, but the daemon controls a fan header only once it has been restarted
-  with that header present: `sudo systemctl restart ventulusd`. The same
-  applies after reloading a driver.
+  with that header present: `sudo systemctl restart ventulusd`. To reload a driver
+  that is already loaded, stop the daemon first and start it afterwards.
 - **On a Gigabyte board, `nct6775` and `w83627ehf` do not load.** The daemon
   package's Super-I/O guard declines both there: Gigabyte boards use ITE chips,
   which those drivers cannot bind, and their probe can hide a second chip. So the
