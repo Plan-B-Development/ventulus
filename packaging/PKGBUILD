@@ -84,6 +84,8 @@ package_ventulus() {
     # (the platform check happens after the import). Arch's
     # `python-pyqtgraph` package omits the dep upstream; declaring it here
     # is load-bearing on clean systems. See DEC-103. Do not remove.
+    # qt6-svg: Qt's SVG image plugin, which draws the app and sidebar icons. It is
+    # only an optional dependency of pyside6, so nothing else brings it in.
     # The ventulusd floor is `DAEMON_MINIMUM_VERSION` in src/ventulus/constants.py
     # (the daemon that canonicalises it87 v2.0 chip names, DEC-442); a test keeps
     # this line equal to it. This is what the GUI *requires*, not the ship-time
@@ -91,7 +93,7 @@ package_ventulus() {
     depends=("ventulus-diag=$pkgver-$pkgrel"
              'ventulusd>=3.0.0' 'python' 'pyside6' 'python-httpx'
              'python-pyqtgraph' 'python-numpy' 'python-colorama'
-             'hicolor-icon-theme')
+             'qt6-svg' 'hicolor-icon-theme')
     # The Ventulus rename (DEC-493): this package is control-ofc-gui renamed, and
     # `pacman -Syu` swaps it in. Settings, profiles and saved reports are imported
     # from the old directories at first start.

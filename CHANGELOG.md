@@ -5,6 +5,11 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Arch: the package now requires `qt6-svg`.** Without it, on a system where nothing else had installed
+  it, the app's menu, window and sidebar icons were blank. KDE Plasma systems already had it.
+
 ## [6.6.0] — 2027-01-01
 
 Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.11.0 is the matching daemon
