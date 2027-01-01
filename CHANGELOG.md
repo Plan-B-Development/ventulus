@@ -5,6 +5,21 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+### Changed
+
+- **The Gigabyte driver advice matches the current it87 driver.** Builds from 2026-12-30 avoid the
+  ACPI port conflict on most Gigabyte boards, so the app and the docs now say to update the driver
+  before setting `ignore_resource_conflict=1`, and which chips can still need it on an older build.
+  The docs no longer say the driver cannot be built on older kernels: use a build from 2026-12-31 or
+  later there.
+- **The GIGABYTE B550 AORUS MASTER has its own notes**, in the app and the AMD guide: which headers
+  sit on which chip (both pump headers are on the second one) and what to check.
+
+### Fixed
+
+- The app no longer calls the second chip on Gigabyte AORUS boards "historically read-only". Older
+  drivers accepted the write, and Smart Fan then took the fan back.
+
 ## [6.5.1] — 2026-12-30
 
 Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.10.1 is the current daemon

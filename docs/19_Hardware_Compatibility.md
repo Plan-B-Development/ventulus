@@ -171,25 +171,31 @@ firmware logic that kept or retook headers (IT8689E and IT8688E rev 2 extra curv
 vectors, the SmartFan enable on the IT879x secondaries). On 2026-10-02
 [PR #140](https://github.com/frankcrawford/it87/pull/140) moved the IT8689E, IT8696E
 and IT8698E (and the IT8688E revision 2) to the chip's own MMIO window and lets the
-IT87952E reach its extra H2RAM headers without the ISA bridge. On the IT8688E,
-IT8689E, IT8696E and IT8698E the MMIO path also sidesteps the ACPI I/O-port
-conflicts that once forced `acpi_enforce_resources=lax`
-([issue #81 discussion](https://github.com/frankcrawford/it87/issues/81)). Boards
-with an IT8686E, or an IT8792E / IT87952E second chip, can still need
-`ignore_resource_conflict=1` (Z890 AORUS MASTER,
-[issue #139](https://github.com/frankcrawford/it87/issues/139)). Master carries a
-built-in DMI ACPI-exemption table (`it87_acpi_ignore`) for known-safe boards, where the
-driver skips the conflict check itself. Builds from 2026-11-22 add the X399 AORUS PRO-CF
-([PR #135](https://github.com/frankcrawford/it87/pull/135)), X399 AORUS Gaming 7
-([PR #141](https://github.com/frankcrawford/it87/pull/141)) and TRX40 DESIGNARE
-([PR #147](https://github.com/frankcrawford/it87/pull/147)) to it, and builds from
-2026-11-27 the X570 AORUS XTREME ([PR #151](https://github.com/frankcrawford/it87/pull/151)),
-so on a current build those four need no parameter. The
+IT87952E reach its extra H2RAM headers without the ISA bridge. The
 driver picks up the current upstream snapshot only when you rebuild it (on Arch,
-by reinstalling the `-git` AUR package). Since
-2026-08-23 the fork builds only on kernel 6.4 or newer, so the 6.1, 5.15 and 5.10
-LTS kernels cannot build it ([PR #142](https://github.com/frankcrawford/it87/pull/142),
-a draft fix).
+by reinstalling the `-git` AUR package).
+
+**ACPI port conflicts: update the driver first.** Builds from 2026-12-30
+([PR #164](https://github.com/frankcrawford/it87/pull/164)) recognise the firmware locks that Gigabyte
+boards use for the Super-I/O ports and share the ports through them, so a Gigabyte
+board normally needs no parameter. That replaced the driver's list of exempt boards
+(`it87_acpi_ignore`). Firmware the driver does not recognise, and boards from other
+makers, can still need `ignore_resource_conflict=1`. The only owner report so far (X570
+UD, [#159](https://github.com/frankcrawford/it87/issues/159)) used a test version of the change and
+covers loading and readings, not fan control.
+
+On older builds it depends on the chip. The IT8689E, IT8696E, IT8698E and IT8688E
+revision 2 normally use their own MMIO window, which claims no I/O ports and so cannot
+conflict. An IT8688E revision 1 (#159) or an IT8686E can still claim the ports, and an
+IT8792E or IT87952E second chip always does (Z890 AORUS MASTER,
+[#139](https://github.com/frankcrawford/it87/issues/139)). If either chip is refused, neither loads.
+
+**Kernels older than 6.12: use a build from 2026-12-31 or later.** Builds from 2026-08-23
+to 2026-11-24 do not compile below kernel 6.4, and builds from 2026-11-27 to 2026-12-30
+do not compile below 6.12. Both are fixed upstream
+([PR #175](https://github.com/frankcrawford/it87/pull/175) is the second). The second fix was
+compiled on 6.8 by its author; no result is published for the 6.1, 5.15 or 5.10 LTS
+kernels.
 
 **Intel Z890 / B860, builds from 2026-09-09 to 2026-10-01.** On these boards those
 builds can fail outright: on a Z890 AORUS MASTER `modprobe it87` failed with
@@ -362,8 +368,8 @@ the wrong board.
 | | ASRock B850 / X870 Steel Legend WiFi, B850 / X870 Riptide WiFi, B850 / X870 LiveMixer WiFi, B850I Lightning WiFi | **NCT6686D only** (manual block diagrams) | in-kernel `nct6683` read-only; out-of-tree driver for PWM |
 | | ASRock B850M Steel Legend WiFi, B850 / B850M Pro RS (WiFi), B850 / B850M Pro-A WiFi, B850 / B850M Challenger WiFi, X870 Pro RS (WiFi), X870 Pro-A WiFi, X870 Challenger WiFi | **NCT6796D-S only** (manual block diagrams), reported as `nct6799`. The B850M Steel Legend WiFi is the Steel Legend that is not an NCT6686D | mainline `nct6775` |
 | | **ASRock X870E Taichi Lite: dual-Nuvoton** (also X870E Taichi / White / OCF) | NCT6686D @ 0x0a20 + NCT6796D-S @ 0x0290 (reported as `nct6799`) + Fintek F85227N bridge | `nct6687d` (or read-only `nct6683`) + mainline `nct6775` (the collision detector exempts this pairing). On an X870E Taichi an owner measured CHA_FAN1/2, CPU_FAN2 and AIO_PUMP on the `nct6799` chip and CHA_FAN3/4 on the NCT6686D, where `nct6687d` labels one channel "Pump Fan" ([nct6687d #155](https://github.com/Fred78290/nct6687d/issues/155)). The board has **two pump headers**: AIO_PUMP (`nct6799` pwm4) and W_PUMP, which LibreHardwareMonitor's board map puts on the NCT6686D's first channel, the one `nct6687d` labels "CPU Fan" (not yet measured on Linux). Assign the pump role by hand to whichever header carries a pump |
-| **TR4 X399** (Threadripper 1000 / 2000) | Gigabyte (X399 AORUS PRO (incl. -CF) / XTREME / GAMING 7, X399 DESIGNARE EX (incl. -CF)) | **IT8686E + IT8792E** (dual-chip; dmesg on the PRO-CF ([it87 PR #135](https://github.com/frankcrawford/it87/pull/135)) and the GAMING 7 ([PR #141](https://github.com/frankcrawford/it87/pull/141)): IT8686E at `0xa40`, IT8792E/IT8795E at `0xa60`; the SIV catalogue lists all four boards with this pair) | out-of-tree `frankcrawford/it87`. Builds from 2026-11-22 list the PRO-CF and the GAMING 7 in the driver's ACPI-exemption table, so they load without `ignore_resource_conflict=1`, which both PRs needed before; the other X399 boards may still need it. Before PR #141 (merged 2026-11-22) the GAMING 7 showed 3 of its 7 headers; with it all 7 appear (owner's log, Debian 12, kernel 6.1). Whether writes reach each header was not reported |
-| **sTRX4 TRX40** (Threadripper 3000) | Gigabyte (TRX40 AORUS XTREME / MASTER / PRO WIFI, TRX40 DESIGNARE) | **IT8688E + IT8792E** (dual-chip; the it87 fork's `GA-TRX40-AORUS-XTREME.conf` names `it8688-isa-0a40` + `it8792-isa-0a60`; the SIV catalogue lists all four boards with this pair) | out-of-tree `frankcrawford/it87`. The XTREME and, from builds of 2026-11-22 ([PR #147](https://github.com/frankcrawford/it87/pull/147)), the DESIGNARE are in the driver's ACPI-exemption table, so they need no `ignore_resource_conflict=1` |
+| **TR4 X399** (Threadripper 1000 / 2000) | Gigabyte (X399 AORUS PRO (incl. -CF) / XTREME / GAMING 7, X399 DESIGNARE EX (incl. -CF)) | **IT8686E + IT8792E** (dual-chip; dmesg on the PRO-CF ([it87 PR #135](https://github.com/frankcrawford/it87/pull/135)) and the GAMING 7 ([PR #141](https://github.com/frankcrawford/it87/pull/141)): IT8686E at `0xa40`, IT8792E/IT8795E at `0xa60`; the SIV catalogue lists all four boards with this pair) | out-of-tree `frankcrawford/it87`. Builds before 2026-12-30 can need `ignore_resource_conflict=1` (the PRO-CF and the GAMING 7 only before 2026-11-22): see [ACPI port conflicts](#ite). Before PR #141 (merged 2026-11-22) the GAMING 7 showed 3 of its 7 headers; with it all 7 appear (owner's log, Debian 12, kernel 6.1). Whether writes reach each header was not reported |
+| **sTRX4 TRX40** (Threadripper 3000) | Gigabyte (TRX40 AORUS XTREME / MASTER / PRO WIFI, TRX40 DESIGNARE) | **IT8688E + IT8792E** (dual-chip; the it87 fork's `GA-TRX40-AORUS-XTREME.conf` names `it8688-isa-0a40` + `it8792-isa-0a60`; the SIV catalogue lists all four boards with this pair) | out-of-tree `frankcrawford/it87`. Builds before 2026-12-30 can need `ignore_resource_conflict=1` (not the XTREME; the DESIGNARE only before 2026-11-22): see [ACPI port conflicts](#ite) |
 | | ASRock TRX40 Creator | NCT6683D-class EC ([asrock-nct6683 #13](https://github.com/branchmispredictor/asrock-nct6683/pull/13)) | in-kernel `nct6683` read-only; `asrock-nct6683` lists it for PWM (owner-tested, with hand-back to the BIOS) |
 | **sTR5 TRX50** (Threadripper 7000 / 9000) | Gigabyte (TRX50 AI TOP, TRX50 AERO D) | **IT8689E + IT87952E** (dual-chip; [it87 #73](https://github.com/frankcrawford/it87/issues/73) `sensors` on the AI TOP: `it8689-isa-0a40` + `it87952-isa-0a60`, the secondary appearing intermittently; the AERO D from the SIV catalogue alone) | out-of-tree `frankcrawford/it87` |
 
@@ -1146,7 +1152,9 @@ A hit reads `ACPI Warning: SystemIO range 0x…-0x… conflicts with OpRegion �
 followed by `ACPI: OSL: Resource conflict; ACPI support missing from driver?`.
 
 **Fix options:**
-1. **Preferred (driver-local, it87 only):** the driver option
+1. **Preferred (driver-local, it87 only):** first update the it87 driver, because builds
+   from 2026-12-30 avoid the conflict on most Gigabyte boards ([ITE](#ite)). If it
+   remains, use the driver option
    `options it87 ignore_resource_conflict=1`, set in `/etc/modprobe.d/it87.conf`. See
    [Setting a driver option or a kernel parameter](#setting-a-driver-option-or-a-kernel-parameter).
    The kernel doc warns that it "is inherently risky since it means that both ACPI and

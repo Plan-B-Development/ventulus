@@ -624,12 +624,14 @@ class TestSecondaryIteChipIsNotDeclaredUnconditionallyReadOnly:
     """DOC-b: IT8792E/IT87952E are not 'always read-only from Linux'."""
 
     def test_no_quirk_claims_the_secondary_chip_is_always_read_only(self):
-        for chip in ("it8688", "it8689", "it8696", "it87952"):
+        for chip in ("it8686", "it8688", "it8689", "it8696", "it87952"):
             for q in lookup_vendor_quirks("Gigabyte Technology Co., Ltd.", chip):
                 blob = " ".join(q.details).lower()
                 assert "always read-only" not in blob, (
                     f"quirk {q.summary!r} still asserts unconditional read-only"
                 )
+                # DRV-i: writes were accepted and retaken, never refused.
+                assert "historically read-only" not in blob, q.summary
 
 
 class TestNct6683WritePathDiagnosis:

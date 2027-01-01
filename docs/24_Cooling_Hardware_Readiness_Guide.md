@@ -215,7 +215,8 @@ typically failing with *Device or resource busy*. Ventulus cannot see this itsel
 that could not see a real conflict; ignore that item. Prefer a BIOS update where one addresses the conflict; otherwise the
 remedies differ by driver, and they are **not** equally safe:
 
-- **`it87` (ITE): prefer the driver-local option.** Add
+- **`it87` (ITE): update the driver, then prefer the driver-local option.** Builds from
+  2026-12-30 avoid the conflict on most Gigabyte boards. If it remains, add
   `options it87 ignore_resource_conflict=1` to `/etc/modprobe.d/it87.conf`. This
   relaxes the check for **this driver only**. Upstream recommends it over the
   system-wide parameter, because there are reports that a system-wide

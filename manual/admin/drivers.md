@@ -76,16 +76,12 @@ prevents the latch; it does not clear one already set. For that, see
 
 If a Super-I/O module fails to bind with `ACPI resource
 conflict` or *Device or resource busy* in the kernel log, update the driver first:
-current builds of the out-of-tree it87 driver avoid the conflict through MMIO on IT8688E,
-IT8689E, IT8696E and IT8698E chips. Boards with an IT8686E, or with an IT8792E or
-IT87952E second chip, can still need the option below (issue
-[#139](https://github.com/frankcrawford/it87/issues/139), Z890). Builds from 2026-11-22
-skip the check themselves on the X399 AORUS PRO-CF, X399 AORUS Gaming 7 and TRX40
-DESIGNARE (it87 PRs [#135](https://github.com/frankcrawford/it87/pull/135),
-[#141](https://github.com/frankcrawford/it87/pull/141),
-[#147](https://github.com/frankcrawford/it87/pull/147)), and builds from 2026-11-27 on
-the X570 AORUS XTREME ([#151](https://github.com/frankcrawford/it87/pull/151)), so those
-boards need no option on a current build. For `it87`,
+builds of the out-of-tree it87 driver from 2026-12-30
+([PR #164](https://github.com/frankcrawford/it87/pull/164)) share the ports with the
+firmware on most Gigabyte boards and need no option. Older builds can need the option
+below when the board has an IT8686E, an IT8688E revision 1, or an IT8792E or IT87952E
+second chip. Some Gigabyte firmware, and boards from other makers, can need it on any
+build. For `it87`,
 prefer the driver-local `options it87 ignore_resource_conflict=1` in
 `/etc/modprobe.d/it87.conf`; the it87 documentation notes that the system-wide
 `acpi_enforce_resources=lax` can cause boot failures on some systems. The Nuvoton
@@ -111,7 +107,9 @@ shows the steps for the one it runs on. Things to know:
 - On Intel Z890 / B860 Gigabyte boards, it87 builds from 2026-09-09 to
   2026-10-01 can fail to load ("Invalid argument") or bind no chip. Rebuild from
   2026-10-02 or later ([it87 PR #140](https://github.com/frankcrawford/it87/pull/140)).
-  Current builds need kernel 6.4 or newer.
+  On a kernel older than 6.12, build from 2026-12-31 or later
+  ([PR #175](https://github.com/frankcrawford/it87/pull/175)): many earlier builds do not
+  compile there.
 - Never load `nct6687` with `force=1` on a board whose chip is an NCT679x
   ([Driver Setup § Module parameters](../driver-setup.md#module-parameters-you-may-actually-need)).
 - **After a kernel update** the new kernel can boot with its own `it87`, when the

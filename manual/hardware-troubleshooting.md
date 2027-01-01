@@ -323,7 +323,9 @@ Open the **System State** page:
   [The BIOS keeps taking fan control back](#the-bios-keeps-taking-fan-control-back).
 - If an ACPI resource conflict blocks the driver, the kernel log says so:
   `sudo dmesg | grep -i "conflicts with OpRegion"`. Ventulus cannot check this for you, because the daemon's
-  sandbox hides the kernel log. For `it87`, prefer `options it87 ignore_resource_conflict=1`;
+  sandbox hides the kernel log. For `it87`, first update the
+  driver (builds from 2026-12-30 avoid the conflict on most Gigabyte boards), then try
+  `options it87 ignore_resource_conflict=1`;
   `acpi_enforce_resources=lax` is the system-wide fallback, and the only option for
   `nct6775`.
 

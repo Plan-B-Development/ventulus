@@ -1540,12 +1540,10 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "For a 4-pin fan set 'FAN Control Mode' to PWM in BIOS → Smart Fan 5.",
             _GB_RECLAIM_NOTE,
             _GB_FULL_SPEED_NOTE,
-            "Note: the secondary ITE controller (IT8792E/IT87952E) was historically "
-            "read-only on some of these boards, but that is not a fixed property — "
-            "the ISA-bridge MMIO path (PR #95/#102) and the manual-mode fixes in "
-            "PR #128 cover IT8792/IT8795/IT87952. Keep the out-of-tree it87 driver current and "
-            "verify per-header writability rather than assuming the secondary chip "
-            "cannot be controlled.",
+            "The secondary ITE controller (IT8792E/IT87952E) is not read-only. Before "
+            "PR #128 (2026-08-24) it could accept a write and SmartFan would take the "
+            "fan back about a second later (issues #45 and #66, IT8792E). Keep the "
+            "out-of-tree it87 driver current and run Test PWM Control on each header.",
         ],
     ),
     VendorQuirk(
@@ -1754,17 +1752,11 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
         summary="Gigabyte ITE — prefer driver-local conflict resolution over system-wide",
         details=[
             "Keep the out-of-tree it87 driver current before reaching for parameters: "
-            "2026-03+ builds default MMIO on, which avoids the ACPI I/O port "
-            "claim on the IT8688E, IT8689E, IT8696E and IT8698E "
-            "(frankcrawford/it87 issue #81 discussion), and master carries a "
-            "built-in DMI ACPI-exemption table (it87_acpi_ignore) for "
-            "known-safe boards, where the driver skips the conflict check "
-            "itself: builds from 2026-11-22 add the X399 AORUS PRO-CF, X399 "
-            "AORUS Gaming 7 and TRX40 DESIGNARE (it87 PRs #135, #141, #147), "
-            "and builds from 2026-11-27 the X570 AORUS XTREME (PR #151), so "
-            "those four need no parameter on a current build. Other boards "
-            "with an IT8686E, or with an IT8792E or IT87952E second chip, can "
-            "still need the parameter below (Z890 AORUS MASTER, issue #139).",
+            "builds from 2026-12-30 (frankcrawford/it87 PR #164) share the ports with "
+            "the firmware on most Gigabyte boards, so they need no parameter. Older "
+            "builds can need the parameter below when the board has an IT8686E, an "
+            "IT8688E revision 1 (issue #159), or an IT8792E or IT87952E second chip "
+            "(Z890 AORUS MASTER, issue #139). Some firmware can need it on any build.",
             _IT87_V2_RENAME_NOTE,
             "If ACPI I/O port conflicts still block the bind, prefer the "
             "driver-local 'ignore_resource_conflict=1' parameter for the "
@@ -1985,9 +1977,9 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "/etc/modprobe.d/it87.conf. Avoid running sensors-detect after "
             "boot.",
             _IT87_V2_RENAME_NOTE,
-            "The secondary IT8792E was historically read-only on some "
-            "Gigabyte AM4 boards; verify per-header writability before "
-            "assigning fans to it in profiles.",
+            "Driver builds before PR #128 (2026-08-24) could accept a write to the "
+            "IT8792E and then lose the fan back to SmartFan. Run Test PWM Control on "
+            "its headers before assigning them in profiles.",
         ],
     ),
     # ── DEC-106: AM4 500-series, AM5 600-series, AM5 800-series ──
@@ -2020,6 +2012,27 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "author of PR #128 credits that patch's sleep/suspend changes, but "
             "the issue is still open. The daemon re-asserts pwm_enable after "
             "resume; if headers stay stuck, a reboot is the reliable reset.",
+        ],
+    ),
+    VendorQuirk(
+        id="gb-it8688-b550aorusmaster-header-split",
+        vendor_pattern="gigabyte",
+        chip_prefix="it8688",
+        severity="info",
+        platform="amd",
+        board_pattern="B550 AORUS MASTER",
+        summary="Gigabyte B550 AORUS MASTER — both pump headers are on the second chip",
+        details=[
+            "The IT8688E carries CPU_FAN, CPU_OPT and SYS_FAN1 to SYS_FAN3. The "
+            "IT8792E carries SYS_FAN4, SYS_FAN5_PUMP and SYS_FAN6_PUMP. If the "
+            "IT8792E is missing, both pumps stay on the BIOS curve.",
+            "Use an out-of-tree it87 build from 2026-08-24 or later. On this chip pair, "
+            "older builds accepted writes to the IT8792E and SmartFan took the fan back "
+            "about a second later (issues #45 and #66). Nobody has yet reported fan "
+            "control on a dual-chip B550 board with a newer build, so run Test PWM "
+            "Control on each header.",
+            "With a build older than 2026-08-24 the headers have no names, so "
+            "set the Pump role for the two pump headers yourself.",
         ],
     ),
     VendorQuirk(
@@ -2286,10 +2299,9 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
     # ── DEC-144: B650 GAMING X AX V2 ACPI bind failure ──────────────
     # frankcrawford/it87 issue #92: this board's firmware claims the
     # Super-I/O ports via ACPI, so `modprobe it87` fails with "Device or
-    # resource busy". The driver's built-in DMI ACPI-exemption table
-    # (it87_acpi_ignore) does NOT include this board as of 2026-09 (fork
-    # HEAD bc06d34, re-checked by the curator), so the driver-local
-    # parameter remains the documented remediation.
+    # resource busy". PR #164 (2026-12-30) replaced the driver's ACPI-exemption
+    # table, which never listed this board, with firmware-lock detection; the
+    # driver-local parameter stays as the fallback.
     VendorQuirk(
         id="gb-it8689-amd-b650gamingxaxv2-acpi-conflict-block",
         vendor_pattern="gigabyte",
@@ -2309,11 +2321,8 @@ VENDOR_QUIRKS_DB: list[VendorQuirk] = [
             "driver-local parameter: 'options it87 "
             "ignore_resource_conflict=1' in /etc/modprobe.d/it87.conf — "
             "preferred over the system-wide acpi_enforce_resources=lax.",
-            "The driver's built-in DMI ACPI-exemption table does NOT "
-            "include this board as of the September 2026 master (its 'B650M "
-            "GAMING X AX' entry is a different board), so do not assume a "
-            "driver update alone removes the need for the parameter when MMIO "
-            "is disabled.",
+            "Builds from 2026-12-30 (PR #164) also share the ports with the firmware "
+            "on most Gigabyte boards. No owner of this board has reported on one yet.",
         ],
     ),
     # ── DEC-110: Intel platform quirks (LGA1700 / LGA1851) ─────────

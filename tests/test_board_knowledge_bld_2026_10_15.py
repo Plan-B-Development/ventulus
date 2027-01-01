@@ -96,9 +96,9 @@ class TestMmioDoesNotClaimEnumeration:
 
 
 class TestMmioAcpiScope:
-    """`BLD-04`: MMIO avoids the ACPI port claim only on the native-MMIO chips;
-    IT8686E boards and IT8792E/IT87952E secondaries can still need the
-    driver-local parameter (X399 #135/#141, Z890 #139)."""
+    """`BLD-04` / `DRV-h`: no chip is promised a conflict-free bind on an old
+    build. The IT8688E is scoped by revision (#159: rev 1 was refused), and the
+    firmware-lock fix (PR #164) is named as the first remedy."""
 
     def test_the_conflict_quirk_scopes_the_mmio_claim(self):
         q = next(
@@ -107,9 +107,31 @@ class TestMmioAcpiScope:
             if q.id == "gb-it87-prefer-driver-local"
         )
         first = q.details[0]
-        assert "IT8688E, IT8689E, IT8696E and IT8698E" in first
-        assert "IT8686E" in first and "IT87952E" in first
-        assert "sidesteps the ACPI I/O port claim on newer ITE chips" not in first
+        assert "2026-12-30" in first and "PR #164" in first
+        assert "IT8688E revision 1" in first
+        assert "IT8686E" in first and "IT8792E" in first and "IT87952E" in first
+        # The parameter is the fallback, so it comes after the update advice.
+        assert "ignore_resource_conflict" not in first
+        assert any("ignore_resource_conflict=1" in d for d in q.details[1:])
+
+
+class TestB550AorusMaster:
+    """`DRV-i`: the header split is stated for this board and no sibling."""
+
+    ID = "gb-it8688-b550aorusmaster-header-split"
+
+    def _ids(self, board: str, chip: str = "it8688") -> set[str]:
+        return {
+            q.id for q in lookup_vendor_quirks(GIGABYTE, chip, cpu_vendor="AMD", board_name=board)
+        }
+
+    def test_it_reaches_the_board_under_both_chip_spellings(self):
+        assert self.ID in self._ids("B550 AORUS MASTER")
+        assert self.ID in self._ids("B550 AORUS MASTER", "it8688_6108090b")
+
+    def test_it_reaches_no_sibling(self):
+        for board in ("B550 AORUS PRO", "B550M AORUS PRO", "X570 AORUS MASTER", ""):
+            assert self.ID not in self._ids(board), board
 
 
 class TestAsrockNct6686:

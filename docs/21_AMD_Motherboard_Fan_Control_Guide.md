@@ -385,6 +385,34 @@ a primary chip with a secondary that carries extra headers:
 The Threadripper boards (X399, TRX40, TRX50) are in the
 [Hardware Compatibility Guide](19_Hardware_Compatibility.md#amd-platform--typical-chip-mapping).
 
+### B550 AORUS MASTER
+
+This board splits its eight headers over two chips:
+
+| Chip | Headers |
+|---|---|
+| IT8688E (hwmon `it8688`) | CPU_FAN, CPU_OPT, SYS_FAN1, SYS_FAN2, SYS_FAN3 |
+| IT8792E (hwmon `it8792`) | SYS_FAN4, **SYS_FAN5_PUMP**, **SYS_FAN6_PUMP** |
+
+- **Both pump headers are on the second chip.** If only `it8688` appears, both pumps and
+  SYS_FAN4 stay on the BIOS curve, whatever your profile says.
+- **The kernel's own `it87` finds only the IT8792E**, so CPU_FAN is missing. Install the
+  out-of-tree driver.
+- **Use a build from 2026-08-24 or later.** On this chip pair, older builds accepted
+  writes to the IT8792E and Smart Fan took the fan back about a second later
+  ([#45](https://github.com/frankcrawford/it87/issues/45) on the B550 AORUS PRO,
+  [#66](https://github.com/frankcrawford/it87/issues/66) on the X570 AORUS PRO). Nobody has yet
+  reported fan control on a dual-chip B550 board with a newer build, so check each header
+  with **Test PWM Control**.
+- **If `modprobe it87` fails with *Device or resource busy***, neither chip loads. Update
+  to a build from 2026-12-30 or later, which should avoid this. Older builds probably
+  need `options it87 ignore_resource_conflict=1` here: the driver's list of exempt boards
+  named several sister boards but not this one.
+- **Check the pump roles.** With a build from 2026-08-24 or later, Ventulus names the
+  headers from the board's ID and protects both `_PUMP` headers as pumps. With an older or
+  in-kernel driver they have no names, so set the **Pump** role on the Hardware page
+  yourself.
+
 ### Driver, BIOS and the IT8689E
 
 On a current it87 driver build usually **no BIOS change is needed**: the driver
