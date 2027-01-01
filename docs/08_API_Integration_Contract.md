@@ -529,6 +529,13 @@ its metadata will not read), so on that subsystem a reading's age is not a fresh
 signal. A client wanting hwmon per-sensor freshness should read `sensors[].age_ms`
 and `unavailable_sensors[]`, which answer it directly.
 
+After daemon 5.11.0 hwmon is read in separate passes (CPU temperatures, coolant temperatures, and
+everything else), so that one hung read cannot hold up the others. The `hwmon` entry's `age_ms` is that
+of the pass that has gone longest without coming back: it can be `crit` while CPU readings arrive on
+time, and it is `never received data` until every pass has come back once. `sensors[].age_ms` counts
+from just before the sensor was read; all CPU temperatures of a pass share one age, and so do all
+coolant temperatures.
+
 Two consequences for a client:
 
 - The partial case has two `reason` wordings: `"N of M readings stale — the
