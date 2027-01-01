@@ -1591,7 +1591,7 @@ chip NAME suggests, and for the nct668x family that guess is wrong in both direc
 `nct6683` and the out-of-tree `nct6687` both register their hwmon device as `nct6683`, `nct6686` or
 `nct6687` by chip kind, but register different platform-driver names, which is what the link
 names. So an MSI NCT6687D running the read-only in-kernel driver reads `expected_driver: "nct6687"`,
-`bound_driver: "nct6683"`. From the daemon release after 5.10.1, `expected_driver` for an
+`bound_driver: "nct6683"`. From daemon 5.11.0, `expected_driver` for an
 NCT6687D is `"nct6683"` on kernel 7.5 or later, whose own driver controls it, unless the
 out-of-tree `nct6687` is bound or loaded. Absent on an older daemon, and where the link did not read. It is never a
 guess. **`in_mainline_kernel` follows it**: chip-level by name as before (DEC-144, so the it87

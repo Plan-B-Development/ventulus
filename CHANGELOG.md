@@ -5,6 +5,11 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+## [6.6.0] — 2027-01-01
+
+Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.11.0 is the matching daemon
+release.
+
 ### Added
 
 - **Linux 7.5 driver advice.** From that version the kernel's own `nct6683` controls the fans on MSI
