@@ -791,10 +791,17 @@ def test_ci_smoke_tests_every_format_on_every_distribution_it_serves():
     assert legs == {
         ("deb", "debian:13"),
         ("deb", "ubuntu:26.04"),
+        ("pacman", "archlinux:latest"),
+        ("pacman", "cachyos/cachyos:latest"),
         ("tarball", "debian:13"),
         ("tarball", "ubuntu:26.04"),
     } | {(fmt, f"fedora:{n}") for n in fedora for fmt in ("rpm", "tarball")}
-    assert set(jobs["package-smoke"]["needs"]) == {"packages", "rpm", "released-daemon"}
+    assert set(jobs["package-smoke"]["needs"]) == {
+        "packages",
+        "rpm",
+        "arch",
+        "released-daemon",
+    }
     distro = set(jobs["distro"]["strategy"]["matrix"]["image"])
     assert {img for img in distro if img.startswith("fedora:")} == {f"fedora:{n}" for n in fedora}
     # Each release's build is its own artifact, and the smoke job downloads them all.

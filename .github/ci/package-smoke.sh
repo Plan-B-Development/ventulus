@@ -1,5 +1,5 @@
 #!/bin/bash
-# package-smoke.sh <deb|rpm|tarball> <dir> <ventulusd>: install the Ventulus
+# package-smoke.sh <deb|rpm|pacman|tarball> <dir> <ventulusd>: install the Ventulus
 # packages on a clean system of the distribution, as root, and check they work
 # (DEC-499, XD-4). ci.yml's `package-smoke` job runs it in each distribution's
 # container; it runs unchanged in a VM.
@@ -9,6 +9,8 @@
 #   rpm      <dir> holds ventulus-<version>-1.fcN.noarch.rpm, ventulus-diag-<version>-1.fcN.noarch.rpm
 #            and their -2 builds for this Fedora release N (builds for other
 #            releases may sit beside them)
+#   pacman   <dir> holds ventulus-<version>-1-any.pkg.tar.zst, ventulus-diag-<version>-1-any.pkg.tar.zst
+#            and their -2 builds
 #   tarball  <dir> holds ventulus-<version>-noarch.tar.gz
 #   ventulusd  the daemon binary from ventulusd's latest Release
 #
@@ -28,9 +30,9 @@
 # from the project's own repositories is pacman-repo's verify.yml (XD-5).
 set -uo pipefail
 
-format=${1:?usage: package-smoke.sh deb|rpm|tarball <dir> <ventulusd>}
-dir=$(realpath "${2:?usage: package-smoke.sh deb|rpm|tarball <dir> <ventulusd>}")
-daemon=$(realpath "${3:?usage: package-smoke.sh deb|rpm|tarball <dir> <ventulusd>}")
+format=${1:?usage: package-smoke.sh deb|rpm|pacman|tarball <dir> <ventulusd>}
+dir=$(realpath "${2:?usage: package-smoke.sh deb|rpm|pacman|tarball <dir> <ventulusd>}")
+daemon=$(realpath "${3:?usage: package-smoke.sh deb|rpm|pacman|tarball <dir> <ventulusd>}")
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$repo/pyproject.toml")
 floor=$(sed -n 's/^DAEMON_MINIMUM_VERSION = "\(.*\)"/\1/p' "$repo/src/ventulus/constants.py")
@@ -67,6 +69,20 @@ case "$format" in
         prefix=/usr libdir=
         # util-linux: su, which the minimal fedora image lacks (as_user).
         dnf -y -q install --setopt=install_weak_deps=False desktop-file-utils procps-ng util-linux
+        ;;
+    pacman)
+        prefix=/usr libdir=
+        # The Arch image leaves man pages out of what it installs; a real system
+        # keeps them.
+        sed -i '/^NoExtract/d' /etc/pacman.conf
+        # A pacman that runs install scripts and hooks without network access
+        # refuses to run them at all where it cannot unshare the network, as in
+        # an unprivileged container, and still exits 0.
+        if pacman -U --help | grep disable-sandbox-network > /dev/null; then
+            sed -i 's/^\[options\]$/&\nDisableSandboxNetwork/' /etc/pacman.conf
+        fi
+        # A full upgrade: Arch supports no partial one.
+        pacman -Syu --noconfirm --needed desktop-file-utils procps-ng util-linux
         ;;
     tarball)
         prefix=/usr/local libdir=/usr/local/lib/ventulus
@@ -105,8 +121,23 @@ package_file() {
         deb) echo "$dir/${name}_${version}-${1}_all.deb" ;;
         # The build for this Fedora release: <dir> holds one per release served.
         rpm) echo "$dir/${name}-${version}-${1}.fc$(rpm -E %fedora).noarch.rpm" ;;
+        pacman) echo "$dir/${name}-${version}-${1}-any.pkg.tar.zst" ;;
     esac
 }
+
+# run_pacman <argument>...: pacman, its output kept for pacman_ran_every_script.
+run_pacman() {
+    pacman "$@" 2>&1 | tee -a "$work/pacman.log"
+    return "${PIPESTATUS[0]}"
+}
+
+# pacman exits 0 when an install script or a hook did not run or failed.
+pacman_ran_every_script() {
+    [ -s "$work/pacman.log" ] && ! grep -E '^error:|refusing to run|failed to execute' "$work/pacman.log"
+}
+
+# pacman_depends <package>: the dependencies revision 1 declares, one per line.
+pacman_depends() { bsdtar -xOf "$(package_file 1 "$1")" .PKGINFO | sed -n 's/^depend = //p'; }
 
 # install_dependencies <package>: what <package> declares, before it is
 # installed: apt refuses to install anything while dpkg holds a package whose
@@ -126,6 +157,11 @@ install_dependencies() {
                 $(rpm -qp --requires "$pkg" | rpm_names | grep -vx ventulus-diag) &&
                 rpm_unmet_is_only_ventulusd "$1"
             ;;
+        pacman)
+            # shellcheck disable=SC2046
+            pacman -S --noconfirm --needed --asdeps \
+                $(pacman_depends "$1" | grep -v -e '^ventulusd[<>=]' -e '^ventulus-diag=')
+            ;;
     esac
 }
 
@@ -141,6 +177,9 @@ install_rev() {
         # names the installed, older GUI, which is upgraded in the same run.
         deb) dpkg --ignore-depends=ventulusd --auto-deconfigure -i "${files[@]}" ;;
         rpm) rpm -U --nodeps --nosignature "${files[@]}" ;;
+        # pacman resolves every dependency but the daemon itself, and refuses the
+        # install over one the package gets wrong.
+        pacman) run_pacman -U --noconfirm --assume-installed "ventulusd=$floor" "${files[@]}" ;;
         tarball) "$tardir/install.sh" ${2:+--cli-only} ;;
     esac
 }
@@ -160,6 +199,7 @@ installed_version() {
     case "$format" in
         deb) dpkg-query -W -f '${Version}' "$1" 2> /dev/null ;;
         rpm) rpm -q --qf '%{VERSION}-%{RELEASE}' "$1" 2> /dev/null ;;
+        pacman) pacman -Q "$1" 2> /dev/null | cut -d' ' -f2 ;;
         tarball) test -e /usr/local/lib/ventulus/tarball-manifest && echo tarball ;;
     esac
 }
@@ -180,6 +220,7 @@ declares_daemon_floor() {
                 grep -qx " *ventulusd (>= $floor)" ;;
             rpm) rpm -qp --requires "$(package_file 1 "$name")" |
                 grep -qx "ventulusd >= $floor" ;;
+            pacman) pacman_depends "$name" | grep -x "ventulusd>=$floor" > /dev/null ;;
         esac || { echo "$name does not declare ventulusd >= $floor"; return 1; }
     done
 }
@@ -191,6 +232,7 @@ gui_needs_its_library() {
             grep -qx " *ventulus-diag (= $version-1)" ;;
         rpm) rpm -qp --requires "$(package_file 1)" |
             grep -qx "ventulus-diag = $version-1.fc$(rpm -E %fedora)" ;;
+        pacman) pacman_depends ventulus | grep -x "ventulus-diag=$version-1" > /dev/null ;;
     esac
 }
 
@@ -340,6 +382,7 @@ all_files() {
     case "$format" in
         deb) dpkg -L ventulus ventulus-diag | while read -r f; do [ -f "$f" ] && echo "$f"; done ;;
         rpm) rpm -ql ventulus ventulus-diag | while read -r f; do [ -f "$f" ] && echo "$f"; done ;;
+        pacman) pacman -Qlq ventulus ventulus-diag | while read -r f; do [ -f "$f" ] && echo "$f"; done ;;
         tarball) sed 's/^[^ ]* [^ ]* //' /usr/local/lib/ventulus/tarball-manifest ;;
     esac
 }
@@ -393,7 +436,7 @@ check "ventulus-diag alone brings no Qt" no_qt_installed
 # ── the GUI beside it ──
 # apt (and dnf) install nothing while a package whose dependency was skipped is
 # installed, so ventulus-diag goes before the GUI's dependencies, and both
-# packages are installed together after them. The tarball is installed over.
+# packages are installed together after them. pacman and the tarball install over it.
 case "$format" in
     deb) check "remove ventulus-diag again" dpkg -r ventulus-diag ;;
     rpm) check "remove ventulus-diag again" rpm -e ventulus-diag ;;
@@ -423,7 +466,7 @@ if check "the released ventulusd ($("$daemon" --version 2>&1)) serves a socket" 
 fi
 
 case "$format" in
-    deb | rpm)
+    deb | rpm | pacman)
         check "upgrade both to revision 2" install_rev 2
         check "revision 2 of both is installed" revision_is 2 ventulus ventulus-diag
         ;;
@@ -435,9 +478,11 @@ check "the GUI still starts after the upgrade" gui_runs_until "Polling started" 
 case "$format" in
     deb) check "removal" dpkg -r ventulus ventulus-diag ;;
     rpm) check "removal" rpm -e ventulus ventulus-diag ;;
+    pacman) check "removal" run_pacman -R --noconfirm ventulus ventulus-diag ;;
     tarball) check "removal" /usr/local/lib/ventulus/uninstall ;;
 esac
 check "removal leaves no file behind" removed_cleanly
+[ "$format" != pacman ] || check "pacman ran every install script and hook" pacman_ran_every_script
 
 echo "== $((steps - failures))/$steps passed"
 [ "$failures" = 0 ]
