@@ -20,7 +20,7 @@ import json
 import logging
 import math
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -33,6 +33,7 @@ from ventulus.api.errors import DaemonError, DaemonTimeout, DaemonUnavailable
 from ventulus.api.models import field_violation_lines
 from ventulus.constants import DEFAULT_CURVE_POINTS
 from ventulus.knowledge.chip_name import canonical_hwmon_id
+from ventulus.knowledge.device_id import resolve_saved_id
 from ventulus.knowledge.hwmon_label_resolver import is_placeholder_hwmon_label
 from ventulus.knowledge.sensor_knowledge import (
     is_liquid_cooler_chip,
@@ -60,15 +61,17 @@ log = logging.getLogger(__name__)
 MAX_CURVE_POINTS = 256
 
 # Upper bounds on a profile's collection sizes. Mirrors the daemon's
-# ``MAX_PROFILE_CURVES`` / ``MAX_PROFILE_CONTROLS`` (profile.rs) so a profile one
-# side accepts the other does too. These are recursion bounds, not taste limits:
-# Mix/Sync dependency walks recurse once per link, so a deep — but perfectly
-# ACYCLIC, hence cycle-check-passing — chain used to overflow the daemon's stack
-# and abort it. The GUI's own walks are iterative (see ``_mix_reaches``), so this
-# cap is about staying in lockstep with the daemon and refusing an absurd profile
-# at the parse boundary rather than surfacing it in the editor.
+# ``MAX_PROFILE_CURVES`` / ``MAX_PROFILE_CONTROLS`` / ``MAX_PROFILE_MEMBERS``
+# (profile.rs) so a profile one side accepts the other does too. The member cap, over
+# all controls, bounds the daemon's work per request (DEC-519). The other two are
+# recursion bounds, not taste limits: Mix/Sync dependency walks recurse once per link,
+# so a deep — but perfectly ACYCLIC, hence cycle-check-passing — chain used to overflow
+# the daemon's stack and abort it. The GUI's own walks are iterative (see
+# ``_mix_reaches``), so here they are about staying in lockstep with the daemon and
+# refusing an absurd profile at the parse boundary rather than in the editor.
 MAX_PROFILE_CURVES = 256
 MAX_PROFILE_CONTROLS = 256
+MAX_PROFILE_MEMBERS = 1024
 
 
 def _is_finite(value: object) -> bool:
@@ -97,6 +100,14 @@ def _check_profile_size(data: dict) -> None:
         raise ValueError(
             f"profile has too many controls: {len(data['controls'])} > {MAX_PROFILE_CONTROLS}"
         )
+    if isinstance(data.get("controls"), list):
+        members = sum(
+            len(c["members"])
+            for c in data["controls"]
+            if isinstance(c, dict) and isinstance(c.get("members"), list)
+        )
+        if members > MAX_PROFILE_MEMBERS:
+            raise ValueError(f"profile has too many members: {members} > {MAX_PROFILE_MEMBERS}")
     # One assignment migrates to one control AND one curve, so the tighter of the
     # two caps applies.
     max_assignments = min(MAX_PROFILE_CURVES, MAX_PROFILE_CONTROLS)
@@ -1475,6 +1486,55 @@ def _is_known_dead_hwmon_member(member: ControlMember) -> bool:
     return any(member.member_id.startswith(p) for p in _DEAD_HWMON_MEMBER_PREFIXES)
 
 
+def _label_rank(label: str) -> int:
+    """Which of two members of one header to keep: a pump's (2), a CPU's (1), other."""
+    lower = label.lower()
+    if any(hint in lower for hint in _CPU_PUMP_LABEL_HINTS if hint != "cpu"):
+        return 2
+    return int(_label_indicates_cpu_or_pump(label))
+
+
+def _rename_members(
+    control: LogicalControl, rename: Callable[[str], str], *, renamed_wins: bool
+) -> int:
+    """Rename the control's members through *rename*; returns how many changed.
+
+    Where two *different* ids become one, ONE member stays: the one whose label
+    names a pump, then one that names a CPU (both carry the 30% floor, and the first
+    may be all that keeps a pump from being stopped), otherwise the renamed one or
+    the other, by *renamed_wins*. Members already named identically are left alone.
+    The same rule as the daemon's ``profile::rename_members``.
+    """
+    changed = 0
+    kept: list[ControlMember] = []
+    # new id -> [index into kept, the id the member kept there had]
+    first: dict[str, list] = {}
+    for m in control.members:
+        raw = m.member_id
+        new = rename(raw)
+        renamed = new != raw
+        changed += renamed
+        m.member_id = new
+        seen = first.get(new)
+        if seen is None or seen[1] == raw:
+            if seen is None:
+                first[new] = [len(kept), raw]
+            kept.append(m)
+            continue
+        at = seen[0]
+        new_rank, old_rank = _label_rank(m.member_label), _label_rank(kept[at].member_label)
+        if new_rank > old_rank or (new_rank == old_rank and renamed == renamed_wins):
+            kept[at] = m
+            seen[1] = raw
+        log.warning(
+            "Control '%s' named header '%s' under two ids; kept one (DEC-442, DEC-519)",
+            control.name or control.id,
+            new,
+        )
+    control.members = kept
+    return changed
+
+
 def _canonicalize_hwmon_ids(controls: list[LogicalControl], curves: list[CurveConfig]) -> None:
     """Bring hwmon member and sensor ids to the spelling the daemon publishes (DEC-442).
 
@@ -1483,41 +1543,41 @@ def _canonicalize_hwmon_ids(controls: list[LogicalControl], curves: list[CurveCo
     publishes ``hwmon:it8696:…``. Left alone, such a member is not a live header
     id, and the DEC-102 runtime sanitizer would delete it and publish the loss.
 
-    Two members of one control whose *different* spellings collapse to the same
-    id keep ONE: the one whose label names a pump or CPU (it carries the 30%
-    floor), otherwise the suffixed one, which can only have been written after
-    the rebuild. Members already spelled identically are left alone. The same
+    Of two spellings of one member the suffixed one is kept, unless the other
+    carries the floor: it can only have been written after the rebuild. The same
     rule as the daemon's ``profile::canonicalize_profile_document``.
     """
     for control in controls:
-        kept: list[ControlMember] = []
-        # canonical id -> [index into kept, the raw spelling kept there]
-        first: dict[str, list] = {}
-        for m in control.members:
-            raw = m.member_id
-            canonical = canonical_hwmon_id(raw)
-            suffixed = canonical != raw
-            m.member_id = canonical
-            seen = first.get(canonical)
-            if seen is None or seen[1] == raw:
-                if seen is None:
-                    first[canonical] = [len(kept), raw]
-                kept.append(m)
-                continue
-            at = seen[0]
-            new_floored = _label_indicates_cpu_or_pump(m.member_label)
-            kept_floored = _label_indicates_cpu_or_pump(kept[at].member_label)
-            if (new_floored and not kept_floored) or (new_floored == kept_floored and suffixed):
-                kept[at] = m
-                seen[1] = raw
-            log.warning(
-                "DEC-442: control '%s' named header '%s' under two chip spellings; kept one",
-                control.name or control.id,
-                canonical,
-            )
-        control.members = kept
+        _rename_members(control, canonical_hwmon_id, renamed_wins=True)
     for curve in curves:
         curve.sensor_id = canonical_hwmon_id(curve.sensor_id)
+
+
+def follow_member_ids(profile: Profile, live_header_ids: Iterable[str]) -> dict[str, str]:
+    """Bring the members of ``profile`` to the ids their headers have now
+    (DEC-519); returns ``{old id: new id}`` for those that moved.
+
+    A header two controls would then name stays as saved in both, unless one names
+    it exactly: which of them was meant to drive it is not known. The same rule as
+    the daemon's ``profile::follow_devices``, which it applies to every profile it
+    serves, stores and loads.
+    """
+    live = list(live_header_ids)
+    claims: dict[str, set[int]] = {}
+    moves: dict[str, str] = {}
+    for n, control in enumerate(profile.controls):
+        for m in control.members:
+            target = resolve_saved_id(m.member_id, live, ())
+            if target is None:
+                continue
+            claims.setdefault(target, set()).add(n)
+            if target != m.member_id:
+                moves[m.member_id] = target
+    moves = {old: new for old, new in moves.items() if len(claims[new]) == 1}
+    if moves:
+        for control in profile.controls:
+            _rename_members(control, lambda i: moves.get(i, i), renamed_wins=False)
+    return moves
 
 
 def _drop_dead_hwmon_members(controls: list[LogicalControl]) -> int:

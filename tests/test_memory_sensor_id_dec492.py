@@ -22,12 +22,12 @@ from ventulus.knowledge.memory_sensor_id import (
     resolve_memory_sensor_id,
 )
 from ventulus.knowledge.sensor_knowledge import sensor_display_name
-from ventulus.services.memory_id_migration import (
-    find_memory_id_moves,
+from ventulus.services.profile_service import CurveConfig, Profile
+from ventulus.services.saved_id_migration import (
+    find_sensor_id_moves,
     rekey_list,
     rekey_mapping,
 )
-from ventulus.services.profile_service import CurveConfig, Profile
 
 FIXTURE = Path(__file__).parent / "fixtures" / "memory_sensor_ids.json"
 _ORACLE = json.loads(FIXTURE.read_text())
@@ -148,20 +148,20 @@ class TestDisplayName:
 
 class TestMoves:
     def test_a_legacy_id_moves_to_its_single_stable_match(self):
-        assert find_memory_id_moves([LEGACY, CPU], [STABLE, CPU], []) == {LEGACY: STABLE}
+        assert find_sensor_id_moves([LEGACY, CPU], [STABLE, CPU], []) == {LEGACY: STABLE}
 
     def test_ambiguity_moves_nothing(self):
-        assert find_memory_id_moves([LEGACY], [STABLE, STABLE_P2], []) == {}
+        assert find_sensor_id_moves([LEGACY], [STABLE, STABLE_P2], []) == {}
 
     def test_a_missing_stable_module_is_never_rebound_to_its_twin(self):
-        assert find_memory_id_moves([STABLE_P2], [STABLE], []) == {}
+        assert find_sensor_id_moves([STABLE_P2], [STABLE], []) == {}
 
     def test_a_quarantined_twin_blocks_the_move(self):
         """Review P2: the saved module (p0) quarantined must not hand its curve to
         the other DIMM at the same address. Opposite branch first: without the twin
         it moves."""
-        assert find_memory_id_moves([LEGACY], [STABLE_P2], []) == {LEGACY: STABLE_P2}
-        assert find_memory_id_moves([LEGACY], [STABLE_P2], [STABLE]) == {}
+        assert find_sensor_id_moves([LEGACY], [STABLE_P2], []) == {LEGACY: STABLE_P2}
+        assert find_sensor_id_moves([LEGACY], [STABLE_P2], [STABLE]) == {}
 
     def test_mapping_rekey_keeps_an_entry_already_at_the_live_key(self):
         colours = {f"sensor:{LEGACY}": "#111111", f"sensor:{STABLE}": "#222222", "fan:x": "#333"}

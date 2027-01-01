@@ -389,6 +389,15 @@ class AppState(QObject):
         self.hwmon_headers = headers
         self.headers_updated.emit(headers)
 
+    def ids_blocking_a_sensor_move(self) -> list[str]:
+        """What ``resolve_saved_id`` needs besides the live sensors: the quarantined
+        ones, and the headers, which stay listed when their device is away."""
+        status = self.daemon_status
+        return [
+            *(u.id for u in (status.unavailable_sensors if status else [])),
+            *(h.id for h in self.hwmon_headers),
+        ]
+
     def set_board_layout(self, layout: BoardLayout | None) -> None:
         """Record the DEC-500 board layout and index its names by published id.
 

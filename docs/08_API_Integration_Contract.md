@@ -1144,9 +1144,11 @@ Expected fields:
   live and of the other form. It is pinned by the shared oracle
   `tests/fixtures/memory_sensor_ids.json`. The engine applies it to curve `sensor_id`
   lookups (counting its quarantined ids) and to `validate`'s `UNKNOWN_SENSOR` check
-  (live set only); no other route resolves it. Not a capability: the GUI parses both
+  (live set only); a daemon newer than 5.11.0 applies it wherever § Device ids on USB and
+  SMBus says. Not a capability: the GUI parses both
   forms. A pre-DEC-492 daemon matches exactly, and `PUT /profiles/{id}` does not reload the
-  active profile, so after a downgrade the active profile needs re-activating.
+  active profile, so after a downgrade the active profile needs re-activating. A sensor of a USB
+  cooler or of another SMBus chip has the device id described there.
 - kind: one of `cpu_temp`, `mb_temp`, `disk_temp`, `gpu_temp`, or `coolant_temp`
   (DEC-156; liquid-cooler coolant temperature, surfaced by the GUI
   as a first-class **Liquid** sensor). The GUI treats `kind` as an opaque string and
@@ -3718,7 +3720,9 @@ restart, say) and shows the daemon's message, keeping the button.
 ### Hwmon rescan
 - `POST /hwmon/rescan`: re-enumerate hwmon devices
   - Response: `{"api_version": N, "headers": [...], "count": N}`, with the same
-    header entry shape as `GET /hwmon/headers`.
+    header entry shape as `GET /hwmon/headers`. Since DEC-519 (daemon newer than 5.11.0) it
+    lists, and counts, the running controller's headers whose device is away too, as
+    `GET /hwmon/headers` does.
   - Called by the global footer's *Rescan Hardware* action (DEC-147/DEC-208); the
     System State page owns only the outcome line.
     On success the GUI pushes the fresh list through
@@ -3735,7 +3739,7 @@ restart, say) and shows the daemon's message, keeping the button.
   - **A header whose device went and came back needs neither** (DEC-518, daemon newer than
     5.11.0). The daemon checks each header's device once a second, and at once on a rescan,
     and takes the header up again under the `id` it already had. This response uses that `id`
-    too, where a re-plugged USB device would otherwise be given a new one. While the device is
+    too, even where the driver now labels the output differently. While the device is
     away the header stays in `GET /hwmon/headers`, writes to it fail (`write_failing` in
     `GET /fans`), and a control with no other fan is listed as `backend_unavailable`.
 
@@ -3939,7 +3943,7 @@ re-adopts.
 - `POST /config/startup-delay`: `{"delay_secs": 0..30}`; persisted to `runtime.toml`, takes effect on next restart. The daemon answers with the **shared DEC-243 setter shape** (`{"updated", "key", "value", "note"}`) as well as `delay_secs`, so one client-side parser covers every `POST /config/*`.
   - **The GUI does not push this on Settings → Save or Settings → Import (DEC-285).** It is an ordinary row on the Daemon Configuration card, written only by its own control and only when the value actually changed, so an imported or shared settings file cannot carry one machine's daemon setting onto another's.
 - `POST /config/preferred-cpu-sensor` / `POST /config/preferred-mb-sensor`: persist the user's preferred CPU / motherboard temperature sensor by stable id (body `{"sensor_id": string | null}`; `null` clears the preference). The id is validated against the live sensor set. An unknown id (or a missing key) is `400 validation_error`; a persistence failure is `503 persistence_failed`. Advisory only (thermal safety still keys off `kind`). The preference is reflected in `/inventory/hwmon` `default_cpu` (`source: "user"`) + `preferences` and the readiness `selected_cpu_sensor_missing` item. DEC-200; on a `404` the GUI hides the feature for the session. The GUI offers these from the Overview page's sensor-table context menu and the Settings page.
-- `POST /config/header-role` (DEC-311; **GUI callers: `DaemonClient.set_header_role()`, from the Configure-AIO dialog's pump step, DEC-312; the Fan Wizard's Liquid Cooling step (DEC-319); and the header-role picker (DEC-444) on the Hardware page's header cards and the PWM Test Report's scope page, which assigns any of the four tokens (five with `"no_fan"` where `control.header_role_no_fan` is advertised) or clears with `null`, never an explicit `"unknown"`**): assign or clear one PWM header's role. **The `role` key is REQUIRED**: a *missing* key is `400 validation_error`, which is distinct from `"role": null`, so a client that omits null fields cannot clear an assignment. Tokens are exact-case and must not be normalised client-side: an unrecognised token has to surface the daemon's `400` rather than be coerced into something weaker. The `200` body carries `effective_role` (the role the daemon actually resolved) alongside `role` (what was stored); they differ after a clear, and `effective_role` is the one to display. Assigning a `pump` role also releases any live identify hold on that header daemon-side, so an identify "stop" in progress ends when the call returns. Body `{"header_id": string, "role": "unknown"|"cpu_fan"|"pump"|"radiator_fan"|"chassis_fan"|"no_fan" | null}` (`"no_fan"` daemon ≥ 3.4.0, `control.header_role_no_fan`); `null` clears and the header falls back to its detected role. An unrecognised role token is `400 validation_error` and is **never silently defaulted**, because a typo that became `"unknown"` would drop a pump's protection while the response said "updated". **OpenFAN channels (`control.openfan_header_roles`):** `header_id` may be an OpenFAN channel id. Any channel below `NUM_CHANNELS` (10) is accepted whether or not a controller is adopted. Do not validate against `devices.openfan.channels`, which reads `0` with none (the assignment can only add protection). The id is padded (`openfan:ch3` is stored and echoed as `openfan:ch03`); an OpenFAN-prefixed id that does not parse to such a channel is `400`. Same token set; `pump` changes behaviour, and `cpu_fan` earns the CPU floor where `control.cpu_fan_role_floor` is advertised. Assigning to a header the daemon has not discovered is also `400`; *clearing* is always permitted, even for a vanished id, so a stale assignment can never become unreachable. Persistence failure is `503 persistence_failed`. Persist-first: on a write failure nothing the daemon acts on changes.
+- `POST /config/header-role` (DEC-311; **GUI callers: `DaemonClient.set_header_role()`, from the Configure-AIO dialog's pump step, DEC-312; the Fan Wizard's Liquid Cooling step (DEC-319); and the header-role picker (DEC-444) on the Hardware page's header cards and the PWM Test Report's scope page, which assigns any of the four tokens (five with `"no_fan"` where `control.header_role_no_fan` is advertised) or clears with `null`, never an explicit `"unknown"`**): assign or clear one PWM header's role. **The `role` key is REQUIRED**: a *missing* key is `400 validation_error`, which is distinct from `"role": null`, so a client that omits null fields cannot clear an assignment. Tokens are exact-case and must not be normalised client-side: an unrecognised token has to surface the daemon's `400` rather than be coerced into something weaker. The `200` body carries `effective_role` (the role the daemon actually resolved) alongside `role` (what was stored); they differ after a clear, and `effective_role` is the one to display. Assigning a `pump` role also releases any live identify hold on that header daemon-side, so an identify "stop" in progress ends when the call returns. Body `{"header_id": string, "role": "unknown"|"cpu_fan"|"pump"|"radiator_fan"|"chassis_fan"|"no_fan" | null}` (`"no_fan"` daemon ≥ 3.4.0, `control.header_role_no_fan`); `null` clears and the header falls back to its detected role (for a header whose role was saved under an earlier id, see § Device ids on USB and SMBus). An unrecognised role token is `400 validation_error` and is **never silently defaulted**, because a typo that became `"unknown"` would drop a pump's protection while the response said "updated". **OpenFAN channels (`control.openfan_header_roles`):** `header_id` may be an OpenFAN channel id. Any channel below `NUM_CHANNELS` (10) is accepted whether or not a controller is adopted. Do not validate against `devices.openfan.channels`, which reads `0` with none (the assignment can only add protection). The id is padded (`openfan:ch3` is stored and echoed as `openfan:ch03`); an OpenFAN-prefixed id that does not parse to such a channel is `400`. Same token set; `pump` changes behaviour, and `cpu_fan` earns the CPU floor where `control.cpu_fan_role_floor` is advertised. Assigning to a header the daemon has not discovered is also `400`; *clearing* is always permitted, even for a vanished id, so a stale assignment can never become unreachable. Persistence failure is `503 persistence_failed`. Persist-first: on a write failure nothing the daemon acts on changes.
   **Not advisory, unlike the preferred-sensor writes above.** A `"pump"` assignment is a safety input: it earns that header the 30 % hard floor and the DEC-167 stop-snap exemption, protects it from being stopped by identify, and keeps `/hwmon/{id}/verify` above the floor. The floor also holds (DEC-418) for a verify, characterisation or control-path discovery **already running** when the assignment lands, which stops and restores no lower than the floor. It is a **union term**: it can add a floor, never remove one, so assigning `"chassis_fan"` to a header whose label already says `PUMP` does not strip that header's floor. It takes effect **immediately** rather than at next start (a safety floor that waited for a reboot would be a trap), and persists in `runtime.toml` under `[hardware.header_roles]`.
 
   This is the endpoint that makes header roles usable at all on a large class of boards: where the Super-I/O publishes no `pwmN_label`/`fanN_label` files, every header reads `role: "unknown"` and the user's assignment is the only evidence a header drives a pump.
@@ -4020,6 +4024,57 @@ as published and logged once by the daemon.
   header published under either spelling counts as present. The rule is pinned in both
   repositories by the shared oracle `tests/fixtures/chip_name_canonical.json`.
 
+## Device ids on USB and SMBus (DEC-519)
+**Contract change in both repos** (daemon newer than 5.11.0). Every hwmon id holds a device
+segment (`hwmon:<chip>:<device_id>:…`). On two buses it used to hold a number the kernel
+assigns, so a re-plug or another driver load order gave the same header a new id:
+
+| Device | Before | Now |
+| --- | --- | --- |
+| USB cooler or fan hub (HID) | `0003:1E71:2007.000A` (a counter) | `usb-1e71-2007-0000-15-00.0-p2.3-i1`: VID-PID, USB controller, port path, interface |
+| SMBus chip, memory modules excepted | `8-002e` (bus number, address) | `i2c-0000-00-14.0-p0-002e`: SMBus controller, adapter port (`p<N>`) or mux channel (`ch<K>`), address |
+
+The new forms hold no `:`. Where the daemon cannot name the device's place, the old form
+stays. Memory modules keep the form under `GET /sensors`. No other id changes. `device_id`
+on a header, a voltage rail and a `chips_detected` entry is the same segment.
+
+- **Identity.** A cooler moved to another USB port is another device, with another id.
+- **Saved ids: the rule.** A live id is itself. Otherwise every other id with the same chip,
+  model (VID:PID, or the SMBus address) and tail is a candidate, live or in
+  `unavailable_sensors[]`, in either form; the id moves only when there is exactly one, it is
+  live and it is of the **other** form. A sensor id does not move either while the headers
+  (`GET /hwmon/headers`) name a second device of the same chip and model: a header stays listed
+  when its device goes, a sensor does not. So neither of two identical coolers is guessed at, also
+  when one of them drops out, and a new-form id never moves to another port. Pinned in both
+  repositories by the shared oracle `tests/fixtures/usb_device_ids.json`.
+- **Where the daemon applies it.** To profile members and curve sensors when a profile is
+  loaded, activated, served by `GET /profiles/{id}` or sent to `POST`/`PUT /profiles`; to the
+  cooling devices' members and sensors and the preferred sensors when they are read; to header
+  roles; and to `control_paths.json`, `pwm_baselines.json` and `pwm_verification.json` at start,
+  before they are pruned. Profiles and `runtime.toml` are not rewritten for it. A header that two
+  controls of one profile would then both name stays as saved in both, unless one of them names
+  it exactly. Two members of one control that meet on one header keep one: the one whose label
+  names a pump, then one that names a CPU, otherwise the one that already had the live id.
+- **Pump protection is wider, on purpose.** A saved `pump` role, or a member of the active
+  profile whose label names a pump, that names no live header protects **every** header it could
+  mean: same chip, model and output, on any port and in either form. The engine's pump floor,
+  the stall watch, `stop_permitted`, `effective_min_pwm_pct` and identify follow it; a client must
+  read the published fields and not repeat the rule. A header with an assignment of its own keeps that one.
+- **Setting and clearing a role.** `POST /config/header-role` replaces an old entry that must be
+  this header's: the only one that resolves to it, where it has none under its present id. Any
+  other old entry stays, so another device, one that is unplugged just now included, keeps its
+  protection; clearing beside an entry that still reaches this header then stores `unknown` for
+  it, which the daemon reads as no assignment.
+- **What cannot be followed** is not driven: the control is listed in `skipped_controls` as
+  `backend_unavailable` if it has no other fan, and the daemon logs the ids once per load.
+- **Clients.** A client that stores header or sensor ids carries them by the same rule against the
+  live headers and sensors. An older client keeps working: it sees new ids, as after a re-plug.
+  The GUI re-keys fan names, hardware notes, chart colours, hidden series and profile members,
+  and says so in its event log.
+- **Downgrade.** An older daemon matches ids exactly and publishes the old form. The GUI re-keys
+  its own stores and profiles back; re-activate the active profile afterwards. What was saved
+  through the newer daemon in `runtime.toml` (a pump role above all) has to be set again.
+
 ## Error model
 All errors use a standard nested envelope:
 
@@ -4036,7 +4091,7 @@ All errors use a standard nested envelope:
 ```
 
 Error codes and HTTP statuses:
-- 400 `validation_error` (source: `"validation"`, retryable: false): a malformed request, or a profile that fails daemon-owned validation (DEC-160). Profile validation attaches a structured `details.field_violations: [{field, reason, description, severity}]` array (additive superset; `reason` is UPPER_SNAKE_CASE, e.g. `OUT_OF_RANGE`, `TRIGGER_IDLE_GE_LOAD`, `UNKNOWN_CURVE_REF`, `FLOOR_TOO_LOW` when a control with a pump/CPU member declares `minimum_pct` below the 30% hard pump floor (DEC-162), `PUMP_STOP_FORBIDDEN` when a control with a pump/CPU member declares a non-zero `stop_pct` (a pump must never be configured to stop, DEC-167), and `TOO_MANY_CURVES` / `TOO_MANY_CONTROLS` when a profile exceeds 256 of either. Those two are recursion bounds, not taste limits: Mix/Sync dependency resolution recurses once per link, and a deep but perfectly *acyclic* chain passes the cycle check, so an unbounded one overflowed the daemon's stack. The GUI mirrors the same caps at its parse boundary). All violations are collected before responding; clients map `reason` and must never string-match `description`. **Two 400s are retryable**, both with `error.details.reason: "no_cpu_temperature"`: the stall probe and OpenFAN calibration (both routes) with no fresh CPU temperature, because their rise gate needs one and the next poll may bring it.
+- 400 `validation_error` (source: `"validation"`, retryable: false): a malformed request, or a profile that fails daemon-owned validation (DEC-160). Profile validation attaches a structured `details.field_violations: [{field, reason, description, severity}]` array (additive superset; `reason` is UPPER_SNAKE_CASE, e.g. `OUT_OF_RANGE`, `TRIGGER_IDLE_GE_LOAD`, `UNKNOWN_CURVE_REF`, `FLOOR_TOO_LOW` when a control with a pump/CPU member declares `minimum_pct` below the 30% hard pump floor (DEC-162), `PUMP_STOP_FORBIDDEN` when a control with a pump/CPU member declares a non-zero `stop_pct` (a pump must never be configured to stop, DEC-167), and `TOO_MANY_MEMBERS` when its controls hold more than 1024 members together (DEC-519, daemon newer than 5.11.0), and `TOO_MANY_CURVES` / `TOO_MANY_CONTROLS` when a profile exceeds 256 of either. Those two are recursion bounds, not taste limits: Mix/Sync dependency resolution recurses once per link, and a deep but perfectly *acyclic* chain passes the cycle check, so an unbounded one overflowed the daemon's stack. The GUI mirrors all three caps at its parse boundary). All violations are collected before responding; clients map `reason` and must never string-match `description`. **Two 400s are retryable**, both with `error.details.reason: "no_cpu_temperature"`: the stall probe and OpenFAN calibration (both routes) with no fresh CPU temperature, because their rise gate needs one and the next poll may bring it.
 - 400 `feature_unavailable` (source: `"validation"`, retryable: false): the endpoint exists and the addressed device exists, but that device does not support the requested operation. Currently surfaced by:
   - the GPU fan verify and reset when the GPU has neither a PMFW `fan_curve` nor legacy `pwm1` write path (DEC-098); and
   - control-path discovery and the stall probe on a header whose discovered `is_writable` is `false`, and the stall probe on one with no tach as well (`error.details.reason` says which). **Not** a profile that binds such a header: the daemon accepts it and never writes the header (§ `GET /hwmon/headers` → `is_writable`).

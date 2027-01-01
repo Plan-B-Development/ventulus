@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import time
+from collections.abc import Iterable
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QStackedWidget, QVBoxLayout, QWidget
@@ -27,15 +28,17 @@ from ventulus.services.diagnostics_service import DiagnosticsService
 from ventulus.services.fan_alias_seed import seed_fan_aliases_from_profiles
 from ventulus.services.history_store import HistoryStore
 from ventulus.services.id_migration import apply_realias_moves, find_realias_moves
-from ventulus.services.memory_id_migration import (
-    find_memory_id_moves,
+from ventulus.services.profile_import_service import should_offer_import
+from ventulus.services.profile_service import Profile, ProfileService, follow_member_ids
+from ventulus.services.saved_id_migration import (
+    find_header_id_moves,
+    find_sensor_id_moves,
     rekey_list,
     rekey_mapping,
     rekey_profile_curves,
+    series_fan_ids,
     series_sensor_ids,
 )
-from ventulus.services.profile_import_service import should_offer_import
-from ventulus.services.profile_service import ProfileService
 from ventulus.services.series_selection import SeriesSelectionModel
 from ventulus.services.shared_fan_switch import SharedSwitchRuleError
 from ventulus.services.system_state_view import gui_meets_daemon_floor
@@ -169,9 +172,12 @@ class MainWindow(QWidget):
         # first-poll trigger and the same demo exclusion, for the same reasons.
         if not self._demo_mode:
             self._state.fans_updated.connect(self._maybe_remigrate_fan_ids)
-            # DEC-492: carry saved memory-sensor ids across the bus-independent
-            # re-key, against the live set, on the same terms.
-            self._state.sensors_updated.connect(self._maybe_rekey_memory_sensor_ids)
+            # DEC-492, DEC-519: carry saved sensor and header ids onto the ones
+            # their devices have now, against the live set, on the same terms.
+            # Connected before any page exists, so a page that reads the headers
+            # or the DEC-102 sweep below sees members that already moved.
+            self._state.sensors_updated.connect(self._maybe_rekey_sensor_ids)
+            self._state.headers_updated.connect(self._maybe_rekey_header_ids)
 
         # Persist alias and series changes back to settings
         self._state.fan_alias_changed.connect(self._persist_fan_alias)
@@ -1268,29 +1274,36 @@ class MainWindow(QWidget):
                 **{old: new for old, new in sorted(moves.items())},
             },
         )
-        # Repaint the affected rows; the file has just been written in full, so the
-        # per-row persist slot is stood down for the burst (as DEC-228 does).
+        self._repaint_moved_fan_names(moves.values())
+
+    def _repaint_moved_fan_names(self, fan_ids: Iterable[str]) -> None:
+        """Repaint the rows of fans whose saved name just arrived.
+
+        The settings file has just been written in full, so the per-row persist
+        slot is stood down for the burst (as DEC-228 does).
+        """
         # suppress: if the slot is somehow already disconnected, an exception here
         # would skip the finally and leave it disconnected for the whole session —
         # renames would then update memory and never reach disk.
         with contextlib.suppress(RuntimeError, TypeError):
             self._state.fan_alias_changed.disconnect(self._persist_fan_alias)
         try:
-            for new_id in moves.values():
-                self._state.fan_alias_changed.emit(new_id, self._state.fan_display_name(new_id))
+            for fan_id in fan_ids:
+                self._state.fan_alias_changed.emit(fan_id, self._state.fan_display_name(fan_id))
         finally:
             self._state.fan_alias_changed.connect(self._persist_fan_alias)
 
-    def _maybe_rekey_memory_sensor_ids(self, sensors: list) -> None:
-        """Follow saved memory-sensor ids onto their module's live id (DEC-492).
+    def _maybe_rekey_sensor_ids(self, sensors: list) -> None:
+        """Follow saved sensor ids onto their sensor's live id (DEC-492, DEC-519).
 
-        A DEC-492 daemon names a memory module by its SMBus controller, port and
-        SPD address instead of the kernel's dynamic bus number, so every colour,
-        hidden series, class override, hidden Overview row and curve saved against
-        the old form would point at nothing. Each moves only when exactly one other
-        sensor shares its chip, address and label — counting quarantined ones
-        (``unavailable_sensors[]``) — and that one is live and of the other form
-        (``memory_id_migration``); the daemon resolves curves by the same rule, so
+        The daemon names a memory module, another SMBus chip and a USB cooler by
+        where they sit instead of by a number the kernel hands out, so every
+        colour, hidden series, class override, hidden Overview row and curve saved
+        against an old form would point at nothing. Each moves only when exactly
+        one other sensor could be the one meant — counting quarantined ones
+        (``unavailable_sensors[]``) and a second identical device the headers still
+        name — and that one is live and of the other form
+        (``saved_id_migration``); the daemon resolves curves by the same rule, so
         rewriting them here changes no duty. Runs on every poll and is a no-op once
         everything saved is live; announced, like the DEC-247 fan re-key.
         """
@@ -1307,9 +1320,7 @@ class MainWindow(QWidget):
             *settings.diagnostics_hidden_sensor_ids,
             *(c.sensor_id for p in profiles for c in p.curves if c.sensor_id),
         ]
-        status = self._state.daemon_status
-        unavailable = [u.id for u in (status.unavailable_sensors if status else [])]
-        moves = find_memory_id_moves(saved, live, unavailable)
+        moves = find_sensor_id_moves(saved, live, self._state.ids_blocking_a_sensor_move())
         if not moves:
             return
         self._state.sensor_class_overrides = rekey_mapping(
@@ -1329,38 +1340,99 @@ class MainWindow(QWidget):
         if new_hidden != hidden:
             # Emits selection_changed, which persists hidden_chart_series.
             self._series_selection.replace_hidden(new_hidden)
-        # The Controls page edits profiles in place; saving the one it holds
-        # unsaved edits to would publish those edits too, and saving an
-        # unpublished draft would upload it behind the user's back (no background
-        # sync, ProfileService). Those are re-keyed in memory only — the user's own
-        # Save persists them, and the daemon resolves the old id meanwhile.
-        page = self.controls_page
-        held = page.viewed_profile_id if page.has_unsaved_changes() else None
         curves = 0
         for profile in profiles:
             changed = rekey_profile_curves(profile, moves)
-            if not changed:
-                continue
-            curves += changed
-            svc = self._profile_service
-            draft = svc.daemon_backed and not svc.is_published(profile.id)
-            if profile.id == held or draft:
-                continue
-            try:
-                self._profile_service.save_profile(profile)
-            except SharedSwitchRuleError as e:
-                # Saving was already refused for this profile; the re-key stays
-                # in memory and the daemon resolves the old id meanwhile.
-                log.warning("Profile %s not re-saved after a memory id re-key: %s", profile.id, e)
-        log.info("Re-keyed %d memory sensor id(s) after a bus-independent id change", len(moves))
+            if changed:
+                curves += changed
+                self._save_rekeyed_profile(profile)
+        log.info("Re-keyed %d sensor id(s) to where their device sits", len(moves))
         self._diag.log_event(
             "info",
             "gui",
-            f"{len(moves)} saved memory sensor id(s) now follow the module by its controller and "
-            f"address instead of the i2c bus number ({curves} curve(s) updated): "
-            + ", ".join(f"{old} → {new}" for old, new in sorted(moves.items())),
+            f"{len(moves)} saved sensor id(s) now follow the device by its controller and "
+            f"address or port instead of a number that can change ({curves} curve(s) "
+            "updated): " + ", ".join(f"{old} → {new}" for old, new in sorted(moves.items())),
             fields={"remapped": str(len(moves)), **dict(sorted(moves.items()))},
         )
+
+    def _maybe_rekey_header_ids(self, headers: list) -> None:
+        """Follow saved fan-header ids onto their header's live id (DEC-519).
+
+        The header half of :meth:`_maybe_rekey_sensor_ids`: fan names, hardware
+        notes, chart colours, hidden series and profile members saved against a USB
+        cooler's or an SMBus chip's old id. Each store on its own, and only to the
+        one header an id must mean; the daemon follows profile members by the same
+        rule, so this changes what is shown, never what is driven.
+        """
+        live = [h.id for h in headers]
+        if not live:
+            return
+        settings = self._settings_service.settings
+        hidden = list(self._series_selection.to_dict()["hidden_keys"])
+        names = find_header_id_moves(self._state.fan_aliases, live)
+        notes = find_header_id_moves(settings.hardware_notes, live)
+        colors = find_header_id_moves(series_fan_ids(settings.series_colors), live)
+        series = find_header_id_moves(series_fan_ids(hidden), live)
+        moves = {**names, **notes, **colors, **series}
+
+        if names or notes or colors:
+            if names:
+                self._state.fan_aliases = rekey_mapping(
+                    self._state.fan_aliases, names, series=False
+                )
+            self._settings_service.update(
+                fan_aliases=dict(self._state.fan_aliases),
+                hardware_notes=rekey_mapping(settings.hardware_notes, notes, series=False),
+                series_colors=rekey_mapping(settings.series_colors, colors, series=True),
+            )
+        if colors:
+            self.dashboard_page.set_series_colors(
+                dict(self._settings_service.settings.series_colors)
+            )
+        if series:
+            self._series_selection.replace_hidden(rekey_list(hidden, series, series=True))
+        members = 0
+        for profile in self._profile_service.profiles:
+            moved = follow_member_ids(profile, live)
+            if moved:
+                members += len(moved)
+                moves.update(moved)
+                self._save_rekeyed_profile(profile)
+        if not moves:
+            return
+        log.info("Re-keyed %d fan header id(s) to where their device sits", len(moves))
+        self._diag.log_event(
+            "info",
+            "gui",
+            f"{len(moves)} saved fan header id(s) now follow the device by its port or "
+            f"address instead of a number that can change ({members} profile member(s) "
+            "updated): " + ", ".join(f"{old} → {new}" for old, new in sorted(moves.items())),
+            fields={"remapped": str(len(moves)), **dict(sorted(moves.items()))},
+        )
+        self._repaint_moved_fan_names(names.values())
+
+    def _save_rekeyed_profile(self, profile: Profile) -> None:
+        """Save a profile a re-key changed, unless that would publish more.
+
+        The Controls page edits profiles in place; saving the one it holds unsaved
+        edits to would publish those edits too, and saving an unpublished draft
+        would upload it behind the user's back (no background sync,
+        ProfileService). Those stay re-keyed in memory only — the user's own Save
+        persists them, and the daemon resolves the old id meanwhile.
+        """
+        page = self.controls_page
+        svc = self._profile_service
+        if page.has_unsaved_changes() and profile.id == page.viewed_profile_id:
+            return
+        if svc.daemon_backed and not svc.is_published(profile.id):
+            return
+        try:
+            svc.save_profile(profile)
+        except SharedSwitchRuleError as e:
+            # Saving was already refused for this profile; the re-key stays in
+            # memory and the daemon resolves the old id meanwhile.
+            log.warning("Profile %s not re-saved after an id re-key: %s", profile.id, e)
 
     def _maybe_seed_fan_aliases(self, fans: list) -> None:
         """Adopt profile member labels as fan aliases, once (DEC-228).

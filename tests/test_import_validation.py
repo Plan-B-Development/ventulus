@@ -150,6 +150,23 @@ class TestProfileImportValidation:
         with pytest.raises(ValueError, match="too many controls"):
             Profile.from_dict(data)
 
+    def test_members_are_capped_over_all_controls(self):
+        from ventulus.services.profile_service import MAX_PROFILE_MEMBERS
+
+        def data(count):
+            member = {"source": "openfan", "member_id": "openfan:ch00", "member_label": "x"}
+            half = count // 2
+            controls = [
+                {"id": f"c{n}", "name": "c", "mode": "manual", "members": [member] * size}
+                for n, size in enumerate((half, count - half))
+            ]
+            return {"curves": [], "controls": controls}
+
+        loaded = Profile.from_dict(data(MAX_PROFILE_MEMBERS))
+        assert sum(len(c.members) for c in loaded.controls) == MAX_PROFILE_MEMBERS
+        with pytest.raises(ValueError, match="too many members"):
+            Profile.from_dict(data(MAX_PROFILE_MEMBERS + 1))
+
     def test_v1_profile_with_too_many_assignments_raises(self):
         """The v1 branch must not slip past the collection caps.
 

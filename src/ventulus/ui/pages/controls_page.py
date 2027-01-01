@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 from ventulus.api.client import DaemonClient
 from ventulus.api.errors import DaemonError, DaemonTimeout, DaemonUnavailable
 from ventulus.api.models import ConnectionState, DaemonStatus, OperationMode
-from ventulus.knowledge.memory_sensor_id import resolve_memory_sensor_id
+from ventulus.knowledge.device_id import resolve_saved_id
 from ventulus.knowledge.sensor_knowledge import sensor_display_name
 from ventulus.services.app_state import AppState
 from ventulus.services.controls_view import (
@@ -3546,15 +3546,14 @@ class ControlsPage(QWidget):
             )
             for s in sensors
         }
+        blocking = self._state.ids_blocking_a_sensor_move() if self._state else []
         for _curve_id, ccard in self._curve_cards.items():
             # A sensor_id kept by a curve that reads none is not shown as if it
             # drove the curve (``CurveConfig.reads_sensor``).
             sid = ccard.curve.sensor_id if ccard.curve.reads_sensor else ""
-            # DEC-492: a memory-module id saved in the other form shows its live
-            # module until the first-poll re-key rewrites the curve.
-            status = self._state.daemon_status if self._state else None
-            unavailable = [u.id for u in (status.unavailable_sensors if status else [])]
-            live = resolve_memory_sensor_id(sid, sensor_map, unavailable) if sid else None
+            # DEC-492, DEC-519: an id saved in the other form shows its live
+            # sensor until the first-poll re-key rewrites the curve.
+            live = resolve_saved_id(sid, sensor_map, blocking) if sid else None
             if live is not None:
                 label, val = sensor_map[live]
                 ccard.update_sensor_display(label, val)

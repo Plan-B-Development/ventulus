@@ -135,10 +135,10 @@ The GUI parses every daemon response into typed models in `src/ventulus/api/mode
 - **`daemon_config_keys.json`** applies the same one-declaration rule to the keys of
   `GET /config` ([API contract § Config management](docs/08_API_Integration_Contract.md#config-management)).
 
-Seven fixtures in `tests/fixtures/` have a byte-identical copy in the daemon repository:
+Eight fixtures in `tests/fixtures/` have a byte-identical copy in the daemon repository:
 `parity_vectors.json`, `role_classification.json`, `header_role_classification.json`,
-`wire_fields.json`, `daemon_config_keys.json`, `chip_name_canonical.json` and
-`memory_sensor_ids.json`. Tests compare the copies when both repositories are checked out
+`wire_fields.json`, `daemon_config_keys.json`, `chip_name_canonical.json`,
+`memory_sensor_ids.json` and `usb_device_ids.json`. Tests compare the copies when both repositories are checked out
 side by side, and `.github/workflows/parity.yml` compares them in CI. Change both copies in
 the same window.
 

@@ -472,10 +472,20 @@ id. The GUI re-keys chart colours, hidden chart series, the coolant override,
 Overview-hidden sensors and profile curves. A profile with unsaved edits open in Controls,
 or an unpublished draft, is re-keyed in memory only, never saved behind your back. The
 preferred CPU/motherboard sensor and cooling-device sensors are daemon-side advisory
-settings and are re-picked by hand. **If you downgrade the daemon** to a release from
+settings: a daemon newer than 5.11.0 follows them by the same rule, and with an older one
+they are re-picked by hand. **If you downgrade the daemon** to a release from
 before these stable ids (one that matches ids exactly), re-activate the active profile
 once: the GUI re-keys it back to the old form and saves it, but the daemon does not
 reload an active profile on save.
+
+**USB coolers and other SMBus chips** (daemon newer than 5.11.0) are named the same way, by
+where they are plugged in: a cooler's liquid temperature is
+`hwmon:kraken2023elite:usb-1e71-300c-0000-15-00.0-p2-i1:…` (model, USB controller, port,
+interface) instead of a number that rose on every re-plug, and an SMBus chip is
+`hwmon:nct7802:i2c-0000-00-14.0-p0-002e:temp1`. Saved ids follow by the rule above, with the
+model in place of the address on USB. So a curve follows a cooler by itself unless you have two
+of the same model, or moved it to another USB port; then pick its sensor again. The full list of
+what follows is in [the API contract](08_API_Integration_Contract.md#device-ids-on-usb-and-smbus-dec-519).
 
 **Naming.** Module sensors have no label: each publishes `temp1`, so two modules would
 look identical. The GUI names them from the SPD address in their id (**DIMM 0x51**),

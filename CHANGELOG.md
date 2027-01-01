@@ -5,6 +5,13 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+### Added
+
+- **Names, notes, colours and profiles follow a USB cooler, fan hub or SMBus fan chip to its new id.** The
+  next daemon names these devices by the port they are on instead of a number that can change. The app
+  moves what you saved when it connects, and lists it in the **Logs** page. With two identical devices it
+  cannot tell them apart and moves nothing: pick their fans again.
+
 ### Fixed
 
 - **Arch: the package now requires `qt6-svg`.** Without it, on a system where nothing else had installed

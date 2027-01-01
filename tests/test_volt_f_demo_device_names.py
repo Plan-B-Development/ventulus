@@ -1,11 +1,11 @@
 """`VOLT-f` (decision `U19`): the demo names its hwmon devices as a daemon does.
 
-A daemon builds every hwmon id as ``hwmon:<chip>:<device_id>:…`` from the
-basename of the chip's ``device`` link (``device_id_from_path``) and reports the
-same ``device_id`` on the chip and on each header. The demo used to describe the
-chip there ("ITE IT8696E"), disagreed with itself (``pci0`` in the header ids,
-``it87.2624`` in the sensor id), put the NVMe drive at the NVIDIA GPU's PCI
-address, and gave the Kraken pump header no fan reading.
+A daemon builds every hwmon id as ``hwmon:<chip>:<device_id>:…`` from the chip's
+device name (``hwmon/device_id.rs``) and reports the same ``device_id`` on the chip
+and on each header. The demo used to describe the chip there ("ITE IT8696E"),
+disagreed with itself (``pci0`` in the header ids, ``it87.2624`` in the sensor id),
+put the NVMe drive at the NVIDIA GPU's PCI address, and gave the Kraken pump header
+no fan reading.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import re
 
 from ventulus.services.demo_service import DemoService
 
-# A sysfs device basename: `it87.2624`, `0000:00:18.3`, `0003:1E71:3008.0001`,
+# A device name: `it87.2624`, `0000:00:18.3`, `usb-1e71-3008-0000-15-00.0-p2-i1`,
 # `nvme0`. Never a description with spaces in it.
 _DEVICE_NAME = re.compile(r"^[A-Za-z0-9_.:-]+$")
 

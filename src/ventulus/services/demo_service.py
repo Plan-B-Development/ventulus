@@ -48,15 +48,15 @@ from ventulus.api.models import (
 # Demo fan / sensor definitions
 # ---------------------------------------------------------------------------
 
-# `VOLT-f` (`U19`): each chip's `device_id` is the platform device name a daemon
-# reports — the basename of the hwmon directory's `device` link
-# (`hwmon/util.rs::device_id_from_path`) — and every hwmon id embeds it, as
+# `VOLT-f` (`U19`): each chip's `device_id` is the device name a daemon reports
+# (`hwmon/device_id.rs`) — and every hwmon id embeds it, as
 # `hwmon:<chip>:<device_id>:…`. The two Super I/O chips are the it87 platform
 # devices at 0xa40 and 0xa60, as on a real X870E AORUS MASTER; the Kraken Z53 is
-# its HID device (bus 0003, NZXT 1E71, product 3008); an NVMe drive is `nvmeN`.
+# named by its model (NZXT 1E71, product 3008), USB controller, port and interface
+# (DEC-519); an NVMe drive is `nvmeN`.
 _IT8696_DEVICE = "it87.2624"
 _IT87952_DEVICE = "it87.2656"
-_KRAKEN_DEVICE = "0003:1E71:3008.0001"
+_KRAKEN_DEVICE = "usb-1e71-3008-0000-15-00.0-p2-i1"
 
 _DEMO_FANS: list[dict] = [
     {"id": "openfan:ch00", "source": "openfan", "label": "Front Intake 1"},
