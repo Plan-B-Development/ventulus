@@ -10,7 +10,7 @@ rename. Version numbers carry on from Control-OFC.
 - **Arch: the package now requires `qt6-svg`.** Without it, on a system where nothing else had installed
   it, the app's menu, window and sidebar icons were blank. KDE Plasma systems already had it.
 - **The app and the docs now say to stop the daemon before you reload a fan driver.** Reloading one under
-  a running daemon can leave it setting the speed of the wrong fans.
+  a running daemon up to 5.11.0 can leave it setting the speed of the wrong fans.
 
 ## [6.6.0] — 2027-01-01
 
