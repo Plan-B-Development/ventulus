@@ -100,6 +100,7 @@ from ventulus.services.shared_fan_switch import SharedSwitchRuleError
 from ventulus.ui.components.buttons import make_button
 from ventulus.ui.components.cards import SectionHeader
 from ventulus.ui.components.transient import exec_dialog, exec_menu
+from ventulus.ui.profile_conflict import SaveResult, save_profile
 from ventulus.ui.qt_util import set_chip_class, style_splitter
 from ventulus.ui.widgets.card_metrics import DEFAULT_CARD_SIZE, card_pane_min_width
 from ventulus.ui.widgets.control_card import ControlCard
@@ -1297,19 +1298,40 @@ class ControlsPage(QWidget):
 
         The one path for Save and Rename. Returns ``False`` only when DEC-403's
         rule refused the save, so nothing was written; every other outcome
-        (published, kept locally, refused by the daemon) clears the unsaved flag
+        (published, kept locally, refused by the daemon, or the daemon's copy taken
+        instead because the user chose it) clears the unsaved flag
         and names itself on the chip. The three strings word the chip for the
         caller: *refused* for the rule, *saved_locally* for a draft the daemon did
         not take, *done* for success.
         """
         try:
-            self._profile_service.save_profile(profile)
+            result = save_profile(self, self._profile_service, profile)
         except SharedSwitchRuleError:
             # DEC-403: refused before anything was written; the edits stay
             # unsaved and the banner names the fans to add or remove.
             self._show_shared_switch_refusal(refused)
             return False
         self._set_unsaved(False)
+        if self.viewed_profile_id != profile.id:
+            # Another profile was activated while the user was being asked, and the
+            # page followed it: say whose result this is.
+            saved_locally, done = (f"“{profile.name}”: {t}" for t in (saved_locally, done))
+        if result is SaveResult.NOT_SENT:
+            # Which copy is the newer is not known, so ours is not reapplied either,
+            # edited or not.
+            reasons = self._profile_service.rejection(profile.id)
+            why = "the daemon's copy could not be read" if reasons else "daemon offline"
+            self._set_status_chip(
+                f"{saved_locally} — {why}, not published", "WarningChip", detail=reasons
+            )
+            return True
+        if result is SaveResult.UNDECIDED:
+            self._set_status_chip(
+                f"{saved_locally} — the daemon's copy changed too, not published", "WarningChip"
+            )
+            return True
+        if result is SaveResult.DAEMON_COPY:
+            done = "Using the daemon's copy"
         if self._report_unpublished(profile, saved_locally):
             # Written to the local cache but the daemon did not accept it — an
             # unpublished draft (6b); the chip now says which way (FFA-d).

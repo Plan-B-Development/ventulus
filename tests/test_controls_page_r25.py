@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import QPushButton
 
+from ventulus.api.errors import DaemonError
 from ventulus.services.profile_service import (
     ControlMode,
     CurveConfig,
@@ -961,6 +962,11 @@ _FFA_D_VIOLATION = {
 }
 
 
+# What the daemon answers for a profile it does not have yet: a save reads its copy
+# before replacing it (DEC-520).
+_NOT_IN_THE_DAEMON = DaemonError(code="validation_error", message="not found", status=404)
+
+
 class TestOfflineDraftUX:
     """Offline Save/Activate UX (slice 6) built on the 6b daemon-backed
     persistence state (internal offline/unpublished tracking + is_published)."""
@@ -977,6 +983,7 @@ class TestOfflineDraftUX:
         from ventulus.services.profile_service import ProfileService
 
         client = MagicMock()
+        client.get_profile.side_effect = _NOT_IN_THE_DAEMON
         client.create_profile.side_effect = DaemonTimeout()
         ps = ProfileService(client=client)
         ps._profiles["p1"] = Profile(id="p1", name="P1")
@@ -1004,6 +1011,7 @@ class TestOfflineDraftUX:
         from ventulus.services.profile_service import ProfileService
 
         client = MagicMock()
+        client.get_profile.side_effect = _NOT_IN_THE_DAEMON
         client.create_profile.side_effect = DaemonError(
             code="validation_error",
             message="profile failed validation",
@@ -1130,6 +1138,7 @@ class TestOfflineDraftUX:
         from ventulus.services.profile_service import ProfileService
 
         client = MagicMock()
+        client.get_profile.side_effect = _NOT_IN_THE_DAEMON
         client.create_profile.return_value = {"created": "p1"}
         client.activate_profile.return_value = ProfileActivateResult(
             activated=True, profile_id="p1", profile_name="P1"
@@ -1154,6 +1163,7 @@ class TestOfflineDraftUX:
         from ventulus.services.profile_service import ProfileService
 
         client = MagicMock()
+        client.get_profile.side_effect = _NOT_IN_THE_DAEMON
         client.create_profile.return_value = {"created": "p1"}
         ps = ProfileService(client=client)
         ps._profiles["p1"] = Profile(id="p1", name="P1")
@@ -1178,6 +1188,7 @@ class TestOfflineDraftUX:
         from ventulus.services.profile_service import ProfileService
 
         client = MagicMock()
+        client.get_profile.side_effect = _NOT_IN_THE_DAEMON
         client.create_profile.return_value = {"created": "p1"}
         client.activate_profile.side_effect = DaemonError(
             code="validation_error",
@@ -1209,6 +1220,7 @@ class TestOfflineDraftUX:
         from ventulus.services.profile_service import ProfileService
 
         client = MagicMock()
+        client.get_profile.side_effect = _NOT_IN_THE_DAEMON
         client.create_profile.return_value = {"created": "p1"}
         client.activate_profile.return_value = ProfileActivateResult(
             activated=False, profile_id="p1", profile_name="P1"

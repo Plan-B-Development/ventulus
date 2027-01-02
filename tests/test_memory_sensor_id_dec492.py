@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -270,8 +271,8 @@ class TestMainWindowHook:
         profile = self._seed(settings_service, profile_service)
         w = self._window(qtbot, settings_service, profile_service)
         # A daemon-backed service holding this profile as an unpublished draft.
-        monkeypatch.setattr(type(profile_service), "daemon_backed", property(lambda _s: True))
-        monkeypatch.setattr(profile_service, "is_published", lambda _pid: False)
+        monkeypatch.setattr(profile_service, "_client", MagicMock())
+        assert not profile_service.is_published(profile.id), "precondition"
         saved: list[str] = []
         monkeypatch.setattr(profile_service, "save_profile", lambda p: saved.append(p.id))
         w._state.set_sensors([_dimm(STABLE), _cpu()])
@@ -293,8 +294,7 @@ class TestMainWindowHook:
         unsaved edits with the re-key; it is re-keyed in memory only."""
         profile = self._seed(settings_service, profile_service)
         w = self._window(qtbot, settings_service, profile_service)
-        monkeypatch.setattr(w.controls_page, "has_unsaved_changes", lambda: True)
-        monkeypatch.setattr(type(w.controls_page), "viewed_profile_id", property(lambda _s: "mem"))
+        profile.description = "edited, not saved"
         saved: list[str] = []
         monkeypatch.setattr(profile_service, "save_profile", lambda p: saved.append(p.id))
         w._state.set_sensors([_dimm(STABLE), _cpu()])

@@ -44,6 +44,7 @@ from tests.test_openfan_roles import _btn as _openfan_btn
 from tests.test_openfan_roles import _outcome as _openfan_outcome
 from tests.test_openfan_roles import _page as _openfan_page
 from tests.test_openfan_roles import _StubDialog as _OpenFanDialog
+from ventulus.api.errors import DaemonError
 from ventulus.api.models import (
     Capabilities,
     ConnectionState,
@@ -979,6 +980,9 @@ def test_saving_the_active_profile_reapplies_only_when_not_stood_down(qtbot, app
     from ventulus.api.models import ProfileActivateResult
 
     client = MagicMock()
+    client.get_profile.side_effect = DaemonError(
+        code="validation_error", message="not found", status=404
+    )
     client.create_profile.return_value = {"created": "p1"}
     client.activate_profile.return_value = ProfileActivateResult(
         activated=True, profile_id="p1", profile_name="P1"

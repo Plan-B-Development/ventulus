@@ -16,6 +16,7 @@ Data model (v7):
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import math
@@ -39,7 +40,13 @@ from ventulus.knowledge.sensor_knowledge import (
     is_liquid_cooler_chip,
     sensor_is_coolant,
 )
-from ventulus.paths import atomic_write, load_json_capped, profiles_dir
+from ventulus.paths import (
+    MAX_IMPORT_BYTES,
+    atomic_write,
+    config_dir,
+    load_json_capped,
+    profiles_dir,
+)
 from ventulus.services.daemon_features import daemon_supports
 from ventulus.services.shared_fan_switch import (
     SharedSwitchRuleError,
@@ -2320,6 +2327,78 @@ def collect_local_profiles_for_import(directory: Path | None = None) -> ImportCo
     return coll
 
 
+@dataclass(frozen=True)
+class ProfileConflict:
+    """A profile changed both here and in the daemon since the two copies last
+    matched, so which one to keep is the user's to say (DEC-520).
+
+    Nothing was uploaded. ``remote`` is the daemon's copy as it was read; hand the
+    answer back through :meth:`ProfileService.resolve_conflict`.
+    """
+
+    profile_id: str
+    name: str
+    remote: Profile
+    # The daemon's own document repeats a curve id (:func:`repeats_curve_ids`).
+    remote_repeats_curve_ids: bool = False
+
+
+@dataclass(frozen=True)
+class SaveOutcome:
+    """What a save did beyond writing the local copy. A daemon that refused the
+    document is not here: see :meth:`ProfileService.rejection`."""
+
+    conflict: ProfileConflict | None = None
+    # Nothing could be compared with the daemon's copy, or the daemon went away:
+    # why. What the daemon holds is then unknown, so ours must not be run.
+    not_sent: str | None = None
+
+
+def profile_fingerprint(profile: Profile) -> str:
+    """A digest of a profile's content, to see whether it was edited."""
+    text = json.dumps(profile.to_dict(), sort_keys=True)
+    return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def _snapshot(profile: Profile) -> dict:
+    """``profile``'s document, sharing nothing with the object, which is edited in place."""
+    return json.loads(json.dumps(profile.to_dict()))
+
+
+def _same_content(a: dict, b: dict) -> bool:
+    """Whether two documents say the same, but for how they spell a device's id.
+
+    The daemon serves a profile under the ids its devices have now (DEC-492, DEC-519),
+    so the copy it returns can differ from the last one with nobody having saved.
+    Only an old-form and a new-form id of one device are alike; a move from one
+    port to another is a real change.
+    """
+    a, b = json.loads(json.dumps(a)), json.loads(json.dumps(b))
+
+    def align(mine: list, theirs: list, key: str) -> None:
+        for x, y in zip(mine, theirs, strict=False):
+            i, j = x.get(key), y.get(key)
+            if not i or not j or i == j:
+                continue
+            if resolve_saved_id(i, [j], ()) == j or resolve_saved_id(j, [i], ()) == i:
+                x[key] = j
+
+    align(a["curves"], b["curves"], "sensor_id")
+    for mine, theirs in zip(a["controls"], b["controls"], strict=False):
+        align(mine["members"], theirs["members"], "member_id")
+    return a == b
+
+
+def profile_drafts_dir() -> Path:
+    """Where the saved changes the daemon does not have are recorded, a file each.
+
+    A record holds the draft itself, not only a note that there is one: the
+    profiles folder can be moved or unmounted, and the daemon serves the files in
+    it, so a mirror there is no evidence of what the daemon's store holds.
+    """
+    return config_dir() / "profile_drafts"
+
+
 @dataclass
 class ProfileActivateOutcome:
     """Result of :meth:`ProfileService.activate` — a small, UI-agnostic verdict
@@ -2337,6 +2416,9 @@ class ProfileActivateOutcome:
     # switch), before the daemon was asked. ``error`` then names the fans to add
     # or remove, and the caller shows it.
     refused_by_rule: bool = False
+    # DEC-520: both copies changed, so nothing was activated. Ask, then resolve
+    # and activate again (``ui.profile_conflict.activate_profile`` does both).
+    conflict: ProfileConflict | None = None
 
     def failure_message(self, profile_name: str) -> str | None:
         """The banner text for a failed activation, or ``None`` if it succeeded.
@@ -2394,9 +2476,13 @@ class ProfileService(QObject):
     the local cache dir so they stay viewable/editable offline; ``save_profile``
     validates-then-uploads and, when the daemon is unreachable, keeps the edit
     as a local draft (no background auto-sync — the user re-saves explicitly;
-    migration Decision 3). With ``client=None`` the service is purely local —
-    byte-for-byte the pre-migration behaviour — which keeps the existing unit
-    tests unchanged.
+    migration Decision 3). Drafts are recorded on disk, so the next start keeps them.
+
+    Which copy of a profile wins (DEC-520): a copy only one side changed since
+    they last matched; when both changed, the one the user picks.
+
+    With ``client=None`` the service is purely local — byte-for-byte the
+    pre-migration behaviour — which keeps the existing unit tests unchanged.
 
     ``persist=False`` is demo mode (DEC-431, `DC-q`): the service still READS the
     real profile folder, so demo shows the user's own profiles, but never writes
@@ -2437,6 +2523,15 @@ class ProfileService(QObject):
         # page badges these as unpublished drafts (Phase 6c). Always empty in
         # pure-local mode (there is no daemon to publish to).
         self._unpublished: set[str] = set()
+        # DEC-520, all by profile id. `_base`: the daemon's copy when it and ours
+        # last matched. `_clean`: a digest of ours with nothing of the user's in
+        # it — the same content, but for an automatic correction
+        # (`correct_profile`). `_drafts`: the profiles with a record in
+        # `profile_drafts_dir`. Only drafts need one on disk: any other mirror IS
+        # its own base.
+        self._base: dict[str, dict] = {}
+        self._clean: dict[str, str] = {}
+        self._drafts: set[str] = set()
         # FFA-d: what the daemon said about each profile's last upload — why it
         # refused it (a subset of `_unpublished`; an offline draft has none),
         # and the soft warnings it accepted it with. Read by the Controls page,
@@ -2504,8 +2599,99 @@ class ProfileService(QObject):
         local-only edits. Always False in pure-local mode."""
         return profile_id in self._daemon_ids and profile_id not in self._unpublished
 
+    def has_unpublished_changes(self, profile_id: str) -> bool:
+        """True when the saved copy of ``profile_id`` holds changes the daemon does
+        not have. Unlike ``not is_published``, False for a profile merely read from
+        the local mirror while the daemon is down."""
+        return profile_id in self._unpublished
+
+    def _has_local_edits(self, profile: Profile) -> bool:
+        """Whether ``profile`` holds changes of the user's, saved or not, that the
+        daemon has not taken."""
+        return profile.id in self._drafts or self._clean.get(profile.id) != profile_fingerprint(
+            profile
+        )
+
+    def _mark_in_step(self, profile: Profile) -> None:
+        """Our copy and the daemon's are the same now."""
+        self._base[profile.id] = _snapshot(profile)
+        self._clean[profile.id] = profile_fingerprint(profile)
+        self._forget_draft(profile.id)
+
+    def _record_draft(self, profile: Profile) -> None:
+        """Keep ``profile`` across restarts (daemon-backed sessions only)."""
+        if self._client is None:
+            return
+        self._drafts.add(profile.id)
+        if not self._persist:
+            return
+        record = {
+            "version": 1,
+            "base": self._base.get(profile.id),
+            "draft": profile.to_dict(),
+        }
+        try:
+            atomic_write(
+                profile_drafts_dir() / profile_file_path(profile.id).name,
+                json.dumps(record, indent=2) + "\n",
+            )
+        except OSError as e:
+            log.warning("Could not record unpublished profile %s: %s", profile.id, e)
+
+    def _forget_draft(self, profile_id: str) -> None:
+        if profile_id not in self._drafts:
+            return
+        self._drafts.discard(profile_id)
+        if self._persist:
+            try:
+                (profile_drafts_dir() / profile_file_path(profile_id).name).unlink(missing_ok=True)
+            except OSError as e:
+                log.warning("Could not forget unpublished profile %s: %s", profile_id, e)
+
+    def _read_drafts(self, errors: list[tuple[str, str]]) -> dict[str, tuple[Profile, dict | None]]:
+        """The drafts earlier sessions recorded, each with its base, by profile id.
+
+        A record that cannot be read is reported and left where it is.
+        """
+        drafts: dict[str, tuple[Profile, dict | None]] = {}
+        self._drafts = set()
+        if self._client is None:
+            return drafts
+        for path in sorted(profile_drafts_dir().glob("*.json")):
+            try:
+                # Two documents, and their indentation.
+                record = load_json_capped(path, max_bytes=4 * MAX_IMPORT_BYTES)
+                draft = Profile.from_dict(record["draft"])
+                if f"{draft.id}.json" != path.name:
+                    raise ValueError(f"it holds profile {draft.id!r}")
+                # Through this build's parser, as the daemon's copy will be: a
+                # newer format must not read as a change.
+                base = record["base"] and _snapshot(Profile.from_dict(record["base"]))
+            except Exception as e:  # damaged or hand-edited
+                log.warning("Failed to load unpublished profile %s: %s", path, e)
+                errors.append((str(path), str(e)))
+                continue
+            drafts[draft.id] = (draft, base or None)
+        self._drafts = set(drafts)
+        return drafts
+
+    def note_uploaded(self, profile_ids: Iterable[str]) -> None:
+        """Another path uploaded these profiles' saved copies as they are (Settings'
+        Sync Local Profiles): a draft among them is published now."""
+        recorded = self._read_drafts([])
+        for profile_id in profile_ids:
+            if profile_id not in recorded or profile_id not in self._profiles:
+                continue
+            uploaded, _ = recorded[profile_id]
+            self._daemon_ids.add(profile_id)
+            self._unpublished.discard(profile_id)
+            self._forget_upload_outcome(profile_id)
+            self._mark_in_step(uploaded)  # not ours: it may hold unsaved edits
+        self.profiles_changed.emit()
+
     def rejection(self, profile_id: str) -> list[str]:
-        """Why the daemon refused ``profile_id``'s last upload, one line per
+        """Why the daemon refused ``profile_id``'s last upload, or why its copy could
+        not be read to compare with (DEC-520), one line per
         reason; empty when it did not (published, never uploaded, or saved while
         the daemon was offline). A non-empty answer means an unpublished draft
         the daemon *reached* — not an offline one (FFA-d)."""
@@ -2604,25 +2790,22 @@ class ProfileService(QObject):
         # Commit only fully-hydrated profiles. A failed fetch/parse leaves the
         # existing local mirror untouched, so a transient per-profile error
         # can't clobber a previously-good cached copy (DEC-175).
+        recorded = self._read_drafts(errors)
         for profile, curve_ids_deduplicated in hydrated:
-            self._profiles[profile.id] = profile
-            self._daemon_ids.add(profile.id)
-            self._forget_upload_outcome(profile.id)
-            if curve_ids_deduplicated:
-                # The GUI now follows the first of the repeated curves; the daemon
-                # still holds the document whose engine follows the last. Not
-                # "published" until a save sends it the re-identified one.
-                self._unpublished.add(profile.id)
-                log.warning(
-                    "Daemon profile %s repeats a curve id; it differs from the daemon's "
-                    "copy until it is saved",
-                    profile.id,
-                )
-            else:
-                self._unpublished.discard(profile.id)
-            # Mirror to the local cache (write only — never re-upload) so the
+            # A draft is kept even where the daemon serves the same content: what
+            # it serves can be our own mirror, and its store may hold nothing.
+            if profile.id in recorded and self._keep_draft(*recorded[profile.id]):
+                self._daemon_ids.add(profile.id)
+                continue
+            # Mirrored to the local cache (write only — never re-uploaded) so the
             # profile stays editable while offline.
-            self._write_local(profile)
+            self._adopt(profile, curve_ids_deduplicated)
+        # Drafts the daemon does not serve: created offline, deleted there since,
+        # or not readable there just now.
+        served = {profile.id for profile, _ in hydrated}
+        for profile_id, (draft, base) in recorded.items():
+            if profile_id not in served and not self._keep_draft(draft, base):
+                self._forget_draft(profile_id)
 
         # A daemon with no stored profiles (fresh install) — seed the built-in
         # starters and publish them, matching local-mode default seeding.
@@ -2649,6 +2832,47 @@ class ProfileService(QObject):
         # the active one.
         return errors
 
+    def _keep_draft(self, draft: Profile, base: dict | None) -> bool:
+        """Hold a recorded draft in place of the daemon's copy, as unpublished
+        (DEC-520). False when it holds no change after all: saved back as it was."""
+        if draft.to_dict() == base:
+            return False
+        self._profiles[draft.id] = draft
+        self._unpublished.add(draft.id)
+        self._forget_upload_outcome(draft.id)
+        self._clean.pop(draft.id, None)
+        self._base.pop(draft.id, None)
+        if base is not None:
+            self._base[draft.id] = base
+        try:
+            self._write_local(draft)  # the folder may have been moved without it
+        except OSError as e:
+            log.warning("Mirror write for unpublished profile %s failed: %s", draft.id, e)
+        log.info("Profile %s has changes that are not in the daemon", draft.id)
+        return True
+
+    def _adopt(self, profile: Profile, repeats_curve_ids: bool) -> None:
+        """Take the daemon's copy of a profile as ours, in memory and on disk."""
+        self._profiles[profile.id] = profile
+        self._daemon_ids.add(profile.id)
+        self._forget_upload_outcome(profile.id)
+        if repeats_curve_ids:
+            # The GUI now follows the first of the repeated curves; the daemon
+            # still holds the document whose engine follows the last. Not
+            # "published" until a save sends it the re-identified one.
+            self._unpublished.add(profile.id)
+            log.warning(
+                "Daemon profile %s repeats a curve id; it differs from the daemon's "
+                "copy until it is saved",
+                profile.id,
+            )
+        else:
+            self._unpublished.discard(profile.id)
+        # The file first: a draft forgotten before its file is replaced would be
+        # taken for the daemon's copy if the app stopped in between.
+        self._write_local(profile)
+        self._mark_in_step(profile)
+
     def _load_from_local(self) -> list[tuple[str, str]]:
         """Load profiles from the local cache dir (offline / no-client path).
 
@@ -2660,6 +2884,7 @@ class ProfileService(QObject):
             d.mkdir(parents=True, exist_ok=True)
         loaded = False
         errors: list[tuple[str, str]] = []
+        recorded = self._read_drafts(errors)
 
         for path in sorted(d.glob("*.json")):
             try:
@@ -2673,7 +2898,11 @@ class ProfileService(QObject):
                     for m in c.get("members", [])
                 }
                 profile = Profile.from_dict(data)
+                if profile.id in recorded:
+                    continue  # the record is the newer of the two; held below
                 self._profiles[profile.id] = profile
+                self._base[profile.id] = _snapshot(profile)
+                self._clean[profile.id] = profile_fingerprint(profile)
                 # Re-save if migrated from any earlier schema version. The
                 # v4 migration may also raise ``minimum_pct`` on disk so the
                 # change persists across restarts.
@@ -2722,9 +2951,19 @@ class ProfileService(QObject):
                 log.warning("Failed to load profile %s: %s", path, e)
                 errors.append((str(path), str(e)))
 
+        for draft, base in recorded.values():
+            if not self._keep_draft(draft, base):
+                self._profiles[draft.id] = draft
+                self._base[draft.id] = _snapshot(draft)
+                self._clean[draft.id] = profile_fingerprint(draft)
+                self._forget_draft(draft.id)
+            loaded = True
+
         if not loaded:
             for p in default_profiles():
                 self._profiles[p.id] = p
+                # Not an edit of the user's: a daemon that has this id wins.
+                self._clean[p.id] = profile_fingerprint(p)
                 try:
                     self._write_local(p)
                 except Exception as e:
@@ -2758,7 +2997,7 @@ class ProfileService(QObject):
         path = profile_file_path(profile.id)
         atomic_write(path, json.dumps(profile.to_dict(), indent=2) + "\n")
 
-    def save_profile(self, profile: Profile) -> None:
+    def save_profile(self, profile: Profile) -> SaveOutcome:
         """Persist a profile: always to the local cache, then to the daemon.
 
         [SAFETY]-adjacent, DEC-403: raises :class:`SharedSwitchRuleError`,
@@ -2772,23 +3011,37 @@ class ProfileService(QObject):
         draft (tracked internally; see :meth:`is_published`) and re-published
         only when the user saves again — there is no background auto-sync
         (migration Decision 3). With no client this is a pure local write.
+
+        The daemon's copy is read before it is replaced (DEC-520). If it changed
+        since the two last matched and ``profile`` holds no edits, it is taken
+        instead and **replaces the object in** :attr:`profiles`. If both changed,
+        nothing is uploaded, the edit stays a local draft, and the conflict is
+        returned for the caller to put to the user. The daemon has no conditional
+        write, so a change landing between that read and the upload is not seen.
         """
         rule_error = self.shared_switch_error(profile)
         if rule_error is not None:
             raise rule_error
+        edited = self._has_local_edits(profile)
+        if edited:
+            # Recorded before it is written: an app that stops before the daemon
+            # has the change must find it again at the next start.
+            self._record_draft(profile)
         self._write_local(profile)
-        if self._client is not None:
+        outcome = SaveOutcome()
+        if self._client is None:
+            self._clean[profile.id] = profile_fingerprint(profile)
+        else:
             try:
-                self._publish(profile)
-            except (DaemonUnavailable, DaemonTimeout):
+                outcome = self._sync_to_daemon(profile, edited=edited)
+            except (DaemonUnavailable, DaemonTimeout) as e:
                 self._offline = True
-                self._unpublished.add(profile.id)
+                outcome = SaveOutcome(not_sent=e.message)
+                if edited:
+                    self._unpublished.add(profile.id)
                 # Whatever the daemon said last time, it has said nothing now.
                 self._forget_upload_outcome(profile.id)
-                log.info(
-                    "Profile %s saved as a local draft — daemon offline, not published",
-                    profile.id,
-                )
+                log.info("Profile %s not published — daemon offline", profile.id)
             except DaemonError as e:
                 # Daemon reached but rejected the document (validation / conflict).
                 # Keep the local draft so the edit is never lost, and keep the
@@ -2808,12 +3061,141 @@ class ProfileService(QObject):
                     e.message,
                 )
         # The in-memory profile now matches the store, whatever the daemon said:
-        # an editor holding it has nothing unsaved left.
+        # an editor holding it has nothing unsaved left. (Of an adopted daemon copy
+        # too: the editor re-reads it on `profiles_changed`.)
         self.profile_saved.emit(profile.id)
         # A save can create, rename, or otherwise mutate the profile list —
         # notify observers once, after the write. create/duplicate reach this via
         # their save_profile call, so they need no separate emit (non-recursive).
         self.profiles_changed.emit()
+        return outcome
+
+    def _fetch_remote(self, profile_id: str) -> tuple[Profile, bool] | None:
+        """The daemon's copy, and whether its document repeats a curve id; None
+        when the daemon has no such profile. Raises ``DaemonError`` when the copy
+        cannot be read, a document this build cannot parse included."""
+        assert self._client is not None
+        try:
+            document = self._client.get_profile(profile_id)
+        except DaemonError as e:
+            if e.status == 404:
+                return None
+            raise
+        except Exception as e:  # not an error envelope: a garbled answer
+            raise DaemonError(code="unreadable_profile", message=str(e)) from e
+        try:
+            remote = Profile.from_dict(document)
+            if remote.id != profile_id:
+                # Taken as ours it would be filed under that other id.
+                raise ValueError(f"it is stored under the id {remote.id!r}")
+            return remote, repeats_curve_ids(document)
+        except Exception as e:
+            raise DaemonError(
+                code="unreadable_profile", message=f"this version cannot read it ({e})"
+            ) from e
+
+    def _daemon_copy_moved_on(self, remote: Profile, ours: Profile) -> bool:
+        """Whether the daemon's copy changed since the two last matched, to
+        something other than what we hold."""
+        theirs, base = remote.to_dict(), self._base.get(ours.id)
+        return not (
+            (base is not None and _same_content(base, theirs))
+            or _same_content(ours.to_dict(), theirs)
+        )
+
+    def _sync_to_daemon(self, profile: Profile, *, edited: bool) -> SaveOutcome:
+        """Upload ``profile``, unless the daemon's copy moved on meanwhile."""
+        try:
+            found = self._fetch_remote(profile.id)
+        except (DaemonUnavailable, DaemonTimeout):
+            raise
+        except DaemonError as e:
+            reason = f"The daemon's copy could not be read, so it was not replaced: {e.message}"
+            if edited:
+                self._unpublished.add(profile.id)
+            self._save_warnings.pop(profile.id, None)
+            self._rejections[profile.id] = [reason]
+            log.warning("Profile %s not published — %s", profile.id, reason)
+            return SaveOutcome(not_sent=reason)
+        if found is not None and self._daemon_copy_moved_on(found[0], profile):
+            remote, repeats = found
+            if not edited:
+                log.info("Profile %s changed in the daemon — using its copy", profile.id)
+                self._adopt(remote, repeats)
+                return SaveOutcome()
+            self._daemon_ids.add(profile.id)
+            self._unpublished.add(profile.id)
+            self._forget_upload_outcome(profile.id)
+            log.warning("Profile %s changed here and in the daemon — not published", profile.id)
+            return SaveOutcome(conflict=ProfileConflict(profile.id, profile.name, remote, repeats))
+        self._publish(profile)
+        return SaveOutcome()
+
+    def resolve_conflict(self, conflict: ProfileConflict, *, keep_local: bool) -> None:
+        """Carry out the user's answer to ``conflict`` (DEC-520).
+
+        ``keep_local`` only accepts that the daemon's copy, as the user was shown
+        it, will be replaced: the caller saves or activates again, which uploads
+        ours — or returns a new conflict if the daemon's copy moved on since.
+        Otherwise the daemon's copy replaces ours here.
+        """
+        profile_id = conflict.profile_id
+        if profile_id not in self._profiles:
+            return  # deleted while the question was open
+        if keep_local:
+            self._base[profile_id] = _snapshot(conflict.remote)
+            self._record_draft(self._profiles[profile_id])
+            return
+        self._adopt(conflict.remote, conflict.remote_repeats_curve_ids)
+        self.profile_saved.emit(profile_id)
+        self.profiles_changed.emit()
+
+    def correct_profile[T](self, profile: Profile, correct: Callable[[Profile], T]) -> T:
+        """Apply an automatic correction and save it, without publishing anything else.
+
+        ``correct`` changes the profile it is given and returns something truthy
+        when it changed anything; the first call's result is returned. For changes
+        the user did not ask for: a member id that moved, a fan that is read-only.
+
+        Saved only when the profile is published and holds no edits of the user's,
+        saved or not; otherwise the correction stays in memory and goes out with
+        the user's own save. When the daemon's copy moved on, that copy is taken
+        and corrected instead. Never raises for a daemon error or the save rule.
+        """
+        edited = self._has_local_edits(profile)
+        result = correct(profile)
+        if not result:
+            return result
+        if edited:
+            return result
+        self._clean[profile.id] = profile_fingerprint(profile)
+        if self._client is not None:
+            if not self.is_published(profile.id):
+                return result
+            try:
+                found = self._fetch_remote(profile.id)
+            except DaemonError as e:
+                log.info("Profile %s corrected in memory only: %s", profile.id, e.message)
+                return result
+            if found is None:
+                return result  # no longer served; not a correction's to bring back
+            if self._daemon_copy_moved_on(found[0], profile):
+                self._adopt(*found)
+                profile = found[0]
+                if not correct(profile):
+                    self.profiles_changed.emit()
+                    return result
+                self._clean[profile.id] = profile_fingerprint(profile)
+        try:
+            self.save_profile(profile)
+        except SharedSwitchRuleError as e:
+            # DEC-403: a profile saved before the rule. A correction does not
+            # decide which fans it should control — the Controls page flags it.
+            log.warning("Profile %s not re-saved after a correction: %s", profile.id, e.message)
+            # Refused before it announced anything, and the daemon's copy may have
+            # replaced the object an editor holds.
+            self.profiles_changed.emit()
+        return result
 
     def _publish(self, profile: Profile) -> None:
         """Upload a profile to the daemon store (replace existing, else create)."""
@@ -2833,6 +3215,7 @@ class ProfileService(QObject):
                     raise
         self._daemon_ids.add(profile.id)
         self._unpublished.discard(profile.id)
+        self._mark_in_step(profile)
         self._forget_upload_outcome(profile.id)
         # The persisted-result body carries the soft findings under `warnings`,
         # in the field-violation shape (docs/08 § Profiles).
@@ -2875,7 +3258,9 @@ class ProfileService(QObject):
         pages (they own only their own visual feedback). The ordering is
         load-bearing and must not change:
 
-        1. save first, so the daemon reads the latest edited version;
+        1. save first, so the daemon reads the latest edited version — or take the
+           daemon's copy when it is newer and ours holds no edits. When both
+           changed, or the daemon's copy cannot be read, stop here (DEC-520);
         2. with no client (demo / local mode) set active immediately and report
            ``local_only`` — there is no daemon to confirm with;
         3. otherwise ask the daemon and set active *only after* it confirms, so a
@@ -2902,9 +3287,27 @@ class ProfileService(QObject):
         # Save first so the daemon reads the latest version. A profile the save
         # rule refuses is refused here too, before the daemon is asked (DEC-403).
         try:
-            self.save_profile(profile)
+            saved = self.save_profile(profile)
         except SharedSwitchRuleError as exc:
             return ProfileActivateOutcome(activated=False, error=exc.message, refused_by_rule=True)
+        if saved.conflict is not None:
+            return ProfileActivateOutcome(
+                activated=False,
+                error="it changed both here and in the daemon",
+                conflict=saved.conflict,
+            )
+        if saved.not_sent is not None:
+            # Which copy is the newer is not known, so running ours could undo an
+            # edit made elsewhere.
+            return ProfileActivateOutcome(activated=False, error=saved.not_sent)
+        current = self._profiles[profile_id]
+        if current is not profile:
+            # The daemon's copy was taken; the rule has not seen that one yet.
+            rule_error = self.shared_switch_error(current)
+            if rule_error is not None:
+                return ProfileActivateOutcome(
+                    activated=False, error=rule_error.message, refused_by_rule=True
+                )
 
         if client is None:
             # Local-only branch (demo mode): no daemon to confirm with.
@@ -3053,6 +3456,9 @@ class ProfileService(QObject):
             path.unlink()
         self._daemon_ids.discard(profile_id)
         self._unpublished.discard(profile_id)
+        self._base.pop(profile_id, None)
+        self._clean.pop(profile_id, None)
+        self._forget_draft(profile_id)
         self._forget_upload_outcome(profile_id)
         if self._active_id == profile_id:
             # `CTRL-e`: clear rather than promote an arbitrary survivor. The
@@ -3120,25 +3526,21 @@ class ProfileService(QObject):
         # refused) is NOT published — its saved state is the local copy, and the
         # daemon's older version would overwrite it and its mirror.
         if self._client is not None and self.is_published(profile_id):
+            found = None
             try:
-                document = self._client.get_profile(profile_id)
-                profile = Profile.from_dict(document)
+                found = self._fetch_remote(profile_id)
             except (DaemonUnavailable, DaemonTimeout):
-                profile = None  # offline — fall back to the local mirror
-            except Exception as e:
-                # Daemon reached but the document errored / parsed badly — a 404
-                # after a server-side delete, or a non-dict body (`from_dict`
-                # raises AttributeError). Fall back to the local mirror rather than
-                # escaping. Broad, matching the sibling hydration parse above.
+                pass  # offline — fall back to the local mirror
+            except DaemonError as e:
+                # Daemon reached but the document errored or parsed badly.
                 log.warning("Reload of profile %s from daemon failed: %s", profile_id, e)
-                profile = None
-            if profile is not None:
-                self._profiles[profile.id] = profile
+            if found is not None:
                 try:
-                    self._write_local(profile)  # best-effort mirror; never abort the revert
+                    self._adopt(*found)  # best-effort mirror; never abort the revert
                 except OSError as e:
                     log.warning("Mirror write for reloaded profile %s failed: %s", profile_id, e)
-                return profile
+                    self._mark_in_step(found[0])
+                return found[0]
 
         # Local cache fallback (offline / no client / unpublished draft). The path
         # build (containment check → ValueError for an unsafe id) and the read are
@@ -3154,6 +3556,8 @@ class ProfileService(QObject):
             log.warning("Reload of profile %s from local cache failed: %s", profile_id, e)
             return None
         self._profiles[profile.id] = profile
+        if profile.id not in self._drafts:
+            self._clean[profile.id] = profile_fingerprint(profile)
         return profile
 
     def profile_path(self, profile_id: str) -> Path:

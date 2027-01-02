@@ -5,6 +5,22 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+### Added
+
+- **When a profile changed both here and in the daemon, the app asks which copy to keep.** Save, Rename and
+  Apply compare the two first. If only one side changed, that copy is used without a question.
+- The sidebar marks a profile whose saved changes the daemon does not have with **(not published)**.
+
+### Fixed
+
+- **A profile saved while the daemon was unreachable, or refused by it, is kept when the app starts again.**
+  The daemon's older copy used to replace it without a word, and a profile created offline disappeared.
+  Changes saved offline before this version are not recorded, so save them again before restarting the app.
+- **Apply no longer overwrites a newer copy another app saved in the daemon.** It uploaded the copy read when
+  the app started, even an unedited one, and ran that.
+- Removing a fan that turned out to be read-only no longer publishes unsaved edits, drafts or an outdated
+  copy along with the correction.
+
 ## [6.7.0] — 2027-01-01
 
 Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.12.0 is the matching daemon

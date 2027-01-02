@@ -349,6 +349,7 @@ class TestRevertKeepsALocalSave:
         prof = svc.get_profile(pid)
         prof.controls.append(LogicalControl(id="saved", name="Saved", mode=ControlMode.MANUAL))
         svc.save_profile(prof)  # stays a local draft
+        stub.reads.clear()  # the save compared with the daemon's copy; the revert must not
         assert not svc.is_published(pid)
         svc.get_profile(pid).controls.append(
             LogicalControl(id="unsaved", name="Unsaved", mode=ControlMode.MANUAL)

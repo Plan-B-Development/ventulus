@@ -273,6 +273,8 @@ class SettingsPage(QWidget):
     # import never carries them, DEC-140). The Dashboard chart and rail hold a
     # live copy that a settings write does not reach.
     series_colors_changed = Signal(dict)
+    # Sync Local Profiles uploaded these profile ids, past ProfileService (DEC-520).
+    profiles_uploaded = Signal(list)
 
     def __init__(
         self,
@@ -3259,6 +3261,7 @@ class SettingsPage(QWidget):
 
         if not auto:
             self._mark_import_prompted()
+        self.profiles_uploaded.emit([o.profile_id for o in report.imported])
         self._present_import_report(report, collection)
 
     def _mark_import_prompted(self) -> None:

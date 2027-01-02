@@ -29,7 +29,7 @@ from ventulus.services.fan_alias_seed import seed_fan_aliases_from_profiles
 from ventulus.services.history_store import HistoryStore
 from ventulus.services.id_migration import apply_realias_moves, find_realias_moves
 from ventulus.services.profile_import_service import should_offer_import
-from ventulus.services.profile_service import Profile, ProfileService, follow_member_ids
+from ventulus.services.profile_service import ProfileService, follow_member_ids
 from ventulus.services.saved_id_migration import (
     find_header_id_moves,
     find_sensor_id_moves,
@@ -40,7 +40,6 @@ from ventulus.services.saved_id_migration import (
     series_sensor_ids,
 )
 from ventulus.services.series_selection import SeriesSelectionModel
-from ventulus.services.shared_fan_switch import SharedSwitchRuleError
 from ventulus.services.system_state_view import gui_meets_daemon_floor
 from ventulus.services.update_view import notice_text as update_notice_text
 from ventulus.ui.components.footer import StatusFooter
@@ -53,6 +52,7 @@ from ventulus.ui.pages.overview_page import OverviewPage
 from ventulus.ui.pages.settings_page import SettingsPage
 from ventulus.ui.pages.system_state_page import SystemStatePage
 from ventulus.ui.pages.theme_page import ThemePage
+from ventulus.ui.profile_conflict import activate_profile
 from ventulus.ui.qt_util import block_signals
 from ventulus.ui.sidebar import Sidebar
 from ventulus.ui.splitter_persistence import SplitterPersistence
@@ -516,6 +516,7 @@ class MainWindow(QWidget):
         self._splitter_persistence = SplitterPersistence(self._settings_service, self)
         self._splitter_persistence.adopt(self)
         self.settings_page.layout_reset_requested.connect(self._splitter_persistence.reset)
+        self.settings_page.profiles_uploaded.connect(self._profile_service.note_uploaded)
         self.settings_page.series_colors_changed.connect(self.dashboard_page.set_series_colors)
 
         # DEC-245: geometry and last-page used to be written only in closeEvent, so
@@ -704,7 +705,8 @@ class MainWindow(QWidget):
         emits ``profiles_changed``, and a rebuild that re-selected the active
         profile there would have moved the selector off the profile being edited.
 
-        The active profile is marked by a ``(active)`` suffix on its own entry.
+        The active profile is marked by a ``(active)`` suffix on its own entry, and
+        one with saved changes the daemon does not have by ``(not published)``.
         That replaces the old "ACTIVE PROFILE" group header, which stopped being
         true the moment the combo could browse.
         """
@@ -714,7 +716,12 @@ class MainWindow(QWidget):
         with block_signals(combo):
             combo.clear()
             for profile in self._profile_service.profiles:
-                suffix = " (active)" if profile.id and profile.id == active_id else ""
+                marks = []
+                if profile.id and profile.id == active_id:
+                    marks.append("active")
+                if self._profile_service.has_unpublished_changes(profile.id):
+                    marks.append("not published")  # DEC-520
+                suffix = f" ({', '.join(marks)})" if marks else ""
                 combo.addItem(f"{profile.name}{suffix}", profile.id)
             idx = combo.findData(want)
             if idx < 0:
@@ -816,8 +823,11 @@ class MainWindow(QWidget):
         profile_id = self.sidebar.profile_combo.currentData()
         if not profile_id:
             return
-        res = self._profile_service.activate(profile_id, client=self._client)
-        if not res.activated:
+        res = activate_profile(self, self._profile_service, profile_id, client=self._client)
+        if res.conflict is not None:
+            # DEC-520: the user was asked which copy to keep and cancelled.
+            self._clear_activation_failure()
+        elif not res.activated:
             # `CTRL-k`: say why, for every failure — DEC-403's rule refusal names
             # the fans to fix, and a daemon or transport failure names the profile.
             target = self._profile_service.get_profile(profile_id)
@@ -1342,10 +1352,9 @@ class MainWindow(QWidget):
             self._series_selection.replace_hidden(new_hidden)
         curves = 0
         for profile in profiles:
-            changed = rekey_profile_curves(profile, moves)
-            if changed:
-                curves += changed
-                self._save_rekeyed_profile(profile)
+            curves += self._profile_service.correct_profile(
+                profile, lambda p: rekey_profile_curves(p, moves)
+            )
         log.info("Re-keyed %d sensor id(s) to where their device sits", len(moves))
         self._diag.log_event(
             "info",
@@ -1394,11 +1403,11 @@ class MainWindow(QWidget):
             self._series_selection.replace_hidden(rekey_list(hidden, series, series=True))
         members = 0
         for profile in self._profile_service.profiles:
-            moved = follow_member_ids(profile, live)
-            if moved:
-                members += len(moved)
-                moves.update(moved)
-                self._save_rekeyed_profile(profile)
+            moved = self._profile_service.correct_profile(
+                profile, lambda p: follow_member_ids(p, live)
+            )
+            members += len(moved)
+            moves.update(moved)
         if not moves:
             return
         log.info("Re-keyed %d fan header id(s) to where their device sits", len(moves))
@@ -1411,28 +1420,6 @@ class MainWindow(QWidget):
             fields={"remapped": str(len(moves)), **dict(sorted(moves.items()))},
         )
         self._repaint_moved_fan_names(names.values())
-
-    def _save_rekeyed_profile(self, profile: Profile) -> None:
-        """Save a profile a re-key changed, unless that would publish more.
-
-        The Controls page edits profiles in place; saving the one it holds unsaved
-        edits to would publish those edits too, and saving an unpublished draft
-        would upload it behind the user's back (no background sync,
-        ProfileService). Those stay re-keyed in memory only — the user's own Save
-        persists them, and the daemon resolves the old id meanwhile.
-        """
-        page = self.controls_page
-        svc = self._profile_service
-        if page.has_unsaved_changes() and profile.id == page.viewed_profile_id:
-            return
-        if svc.daemon_backed and not svc.is_published(profile.id):
-            return
-        try:
-            svc.save_profile(profile)
-        except SharedSwitchRuleError as e:
-            # Saving was already refused for this profile; the re-key stays in
-            # memory and the daemon resolves the old id meanwhile.
-            log.warning("Profile %s not re-saved after an id re-key: %s", profile.id, e)
 
     def _maybe_seed_fan_aliases(self, fans: list) -> None:
         """Adopt profile member labels as fan aliases, once (DEC-228).
@@ -1760,26 +1747,17 @@ class MainWindow(QWidget):
         all_ids = {h.id for h in headers}
 
         total_dropped = 0
-        affected: list = []
+        affected = 0
         for profile in self._profile_service.profiles:
-            dropped = profile.sanitize_hwmon_members(writable_ids, all_ids)
-            if dropped:
-                total_dropped += dropped
-                affected.append(profile)
-
-        for profile in affected:
-            try:
-                self._profile_service.save_profile(profile)
-            except SharedSwitchRuleError as exc:
-                # DEC-403: a profile saved before the rule. The sweep does not
-                # decide which fans it should control — the Controls page flags it.
-                log.warning(
-                    "Profile %s not re-saved after sanitization: %s", profile.id, exc.message
-                )
+            dropped = self._profile_service.correct_profile(
+                profile, lambda p: p.sanitize_hwmon_members(writable_ids, all_ids)
+            )
+            total_dropped += dropped
+            affected += bool(dropped)
         if total_dropped:
             log.info(
                 "DEC-102 runtime sanitization: dropped %d member(s) across %d profile(s)",
                 total_dropped,
-                len(affected),
+                affected,
             )
         self._headers_sanitization_done = True

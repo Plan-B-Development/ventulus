@@ -100,8 +100,11 @@ class _Profiles:
         self.profiles = list(profiles)
         self.saved: list[str] = []
 
-    def save_profile(self, profile: Profile) -> None:
-        self.saved.append(profile.id)
+    def correct_profile(self, profile: Profile, correct) -> int:
+        changed = correct(profile)
+        if changed:
+            self.saved.append(profile.id)
+        return changed
 
 
 def _sweep(headers, profiles: _Profiles, *, demo: bool = False) -> SimpleNamespace:

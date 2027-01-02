@@ -397,6 +397,9 @@ class TestDaemonSwitchToUnheldProfile:
         from ventulus.ui.pages.controls_page import ControlsPage
 
         client = Mock()
+        client.get_profile.side_effect = DaemonError(
+            code="validation_error", message="not found", status=404
+        )
         client.create_profile.return_value = {"created": "p1"}
         client.activate_profile.return_value = ProfileActivateResult(
             activated=True, profile_id="p1", profile_name="P1"

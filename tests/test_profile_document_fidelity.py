@@ -21,6 +21,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from ventulus.api.errors import DaemonError
 from ventulus.services.profile_service import (
     PROFILE_SCHEMA_VERSION,
     UNKNOWN_CURVE_TYPE_OUTPUT_PCT,
@@ -96,6 +97,9 @@ class TestUnknownCurveType:
         """The wire end: activate() saves first, and the saved document is
         what the daemon receives."""
         client = MagicMock()
+        client.get_profile.side_effect = DaemonError(
+            code="validation_error", message="not found", status=404
+        )
         client.create_profile.return_value = {"created": "p1"}
         client.activate_profile.return_value = MagicMock(activated=True)
         ps = ProfileService(client=client)

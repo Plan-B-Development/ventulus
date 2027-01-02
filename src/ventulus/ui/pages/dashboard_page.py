@@ -55,6 +55,7 @@ from ventulus.services.series_selection import (
 from ventulus.ui.components.a11y import name_value_control
 from ventulus.ui.components.cards import SectionHeader
 from ventulus.ui.fan_display import filter_displayable_fans
+from ventulus.ui.profile_conflict import activate_profile
 from ventulus.ui.qt_util import block_signals, repolish, set_chip_class, style_splitter
 from ventulus.ui.status_banner import MODE_LABELS
 from ventulus.ui.theme import active_theme
@@ -1301,7 +1302,11 @@ class DashboardPage(QWidget):
         if not self._profile_service or not profile_id:
             return
 
-        res = self._profile_service.activate(profile_id, client=self._client)
+        res = activate_profile(self, self._profile_service, profile_id, client=self._client)
+        if res.conflict is not None:
+            # DEC-520: the user was asked which copy to keep and cancelled.
+            self._sync_profile_combo_to_active()
+            return
         if not res.activated:
             log.warning("Profile activation failed for %s: %s", profile_id, res.error)
             target = self._profile_service.get_profile(profile_id)

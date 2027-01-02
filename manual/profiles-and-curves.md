@@ -46,7 +46,17 @@ Ventulus ships with three default profiles (Quiet, Balanced, Performance) that a
 
 ### Profile storage
 
-The daemon is the store of record for profiles: it holds the active profile and evaluates it. The GUI keeps a local draft cache of profiles as individual JSON files in your profiles directory (default: `~/.config/ventulus/profiles/`) so you can author and edit them, including while disconnected. There is no background auto-sync: an offline draft is published only when you explicitly re-save it after the GUI reconnects, not automatically on connect.
+The daemon is the store of record for profiles: it holds the active profile and evaluates it. The GUI keeps a local draft cache of profiles as individual JSON files in your profiles directory (default: `~/.config/ventulus/profiles/`) so you can author and edit them, including while disconnected. There is no background auto-sync: an offline draft is published only when you explicitly re-save or apply it after the GUI reconnects, not automatically on connect. Until then it is kept across restarts of the app, and the sidebar marks it **(not published)**.
+
+#### When a profile changed in two places
+
+Another app, or the GUI under another user account, can change a profile in the daemon while you have it open here. Before **Save**, **Rename** or **Apply** replaces anything, the GUI reads the daemon's copy again:
+
+- **Only the daemon's copy changed**: the GUI uses it. You are not asked, because you have no changes to lose.
+- **Only your copy changed**: yours is published.
+- **Both changed**: the GUI asks which to keep. **Keep My Copy** replaces the daemon's copy with yours. **Use the Daemon's Copy** drops your changes. The copy you do not choose cannot be brought back. **Cancel** keeps both for now: your changes stay on this computer, marked **(not published)**, and the daemon's copy is untouched. Save or apply again when you have decided.
+
+If the daemon's copy cannot be read, nothing is replaced or applied, and a message says why.
 
 ## Fan roles
 

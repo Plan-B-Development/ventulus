@@ -85,7 +85,7 @@ def test_apply_path_arms_the_owned_reset_timer(qtbot):
     # (test-reviewer gap — cleanup can only cancel a timer the path actually uses).
     ps = MagicMock()
     ps.active_id = "p0"
-    ps.activate.return_value = MagicMock(activated=False, error="nope")
+    ps.activate.return_value = MagicMock(activated=False, error="nope", conflict=None)
     page = DashboardPage(state=AppState(), profile_service=ps)
     qtbot.addWidget(page)
     assert not page._reset_apply_timer.isActive()

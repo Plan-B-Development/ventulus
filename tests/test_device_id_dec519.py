@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -222,8 +223,8 @@ class TestMainWindowHook:
     ):
         profile = self._seed(settings_service, profile_service)
         w = self._window(qtbot, settings_service, profile_service)
-        monkeypatch.setattr(type(profile_service), "daemon_backed", property(lambda _s: True))
-        monkeypatch.setattr(profile_service, "is_published", lambda _pid: False)
+        monkeypatch.setattr(profile_service, "_client", MagicMock())
+        assert not profile_service.is_published(profile.id), "precondition"
         saved: list[str] = []
         monkeypatch.setattr(profile_service, "save_profile", lambda p: saved.append(p.id))
         w._state.set_hwmon_headers([_header(PORT_2)])

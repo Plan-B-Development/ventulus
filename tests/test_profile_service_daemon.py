@@ -343,9 +343,10 @@ def test_save_known_daemon_id_updates(cfg):
     assert fake.store[p.id]["name"] == "Edited"
 
 
-def test_save_create_conflict_falls_back_to_update(cfg):
+def test_save_over_an_unseen_daemon_copy_asks_then_updates(cfg):
     # Daemon already has the id (e.g. imported via DEC-161) but this session
-    # never loaded it, so it is not yet a known daemon id.
+    # never loaded it, so it is not yet a known daemon id. Replacing a copy the
+    # user has not seen is theirs to decide (DEC-520).
     fake = FakeDaemonClient()
     p = Profile(name="Imported")
     _seed(fake, p)
@@ -353,10 +354,13 @@ def test_save_create_conflict_falls_back_to_update(cfg):
     svc._profiles[p.id] = p  # present in memory, absent from _daemon_ids
 
     p.name = "Edited Offline Copy"
-    svc.save_profile(p)
+    conflict = svc.save_profile(p).conflict
 
-    names = _names(fake)
-    assert "create" in names and "update" in names  # tried create, then updated
+    assert conflict is not None and conflict.remote.name == "Imported"
+    assert fake.store[p.id]["name"] == "Imported"
+    svc.resolve_conflict(conflict, keep_local=True)
+    assert svc.save_profile(p).conflict is None
+    assert "update" in _names(fake)
     assert svc.is_published(p.id)
     assert fake.store[p.id]["name"] == "Edited Offline Copy"
 

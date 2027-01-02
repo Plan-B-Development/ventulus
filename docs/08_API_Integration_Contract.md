@@ -3420,6 +3420,12 @@ by `profile_id` against the store. The daemon accepts that path because the GUI 
 (`polling._register_profile_search_dir`). So if the GUI-local copy and the daemon-store copy of the
 same id ever diverge, activation applies the **local** copy, not necessarily the one under
 `/var/lib/ventulus/profiles/`.
+
+**Compare before replacing.** `PUT /profiles/{id}` replaces the stored document unconditionally: there is no
+revision or `If-Match`, so a client that uploads a copy it read earlier undoes another client's change. Read
+`GET /profiles/{id}` first and compare it with the copy last seen. The GUI does this on every save and
+activation: it takes the daemon's copy when only that one changed, uploads its own when only its own did, and
+asks the user when both did. A change that lands between the read and the `PUT` is still lost.
 - `GET /profiles`: list stored profiles as `{id, name, description}` summaries (no controls or
   curves); `GET /profiles/{id}`: fetch one profile's full document. On load the GUI lists, then
   **hydrates** each id via `GET /profiles/{id}` before parsing: a summary alone has no controls or
