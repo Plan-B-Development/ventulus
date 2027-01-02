@@ -94,6 +94,8 @@ class MainWindow(QWidget):
         diagnostics_service: DiagnosticsService | None = None,
         demo_mode: bool = False,
         parent: QWidget | None = None,
+        *,
+        seed_fan_names: bool = True,
     ) -> None:
         super().__init__(parent)
         # Anchor the app's base background on this objectName. The top-level is a
@@ -166,7 +168,13 @@ class MainWindow(QWidget):
         # DEC-228: one-time adoption of profile member labels as fan aliases.
         # Skipped in demo mode — demo replaces fan_aliases with its own synthetic
         # map, so there is nothing of the user's to recover and the ids collide.
-        if not self._demo_mode and not self._settings_service.settings.fan_aliases_seeded:
+        # Also skipped while the user's Control-OFC names are still to come: a
+        # label adopted now would look like a name they chose, and win over them.
+        if (
+            seed_fan_names
+            and not self._demo_mode
+            and not self._settings_service.settings.fan_aliases_seeded
+        ):
             self._state.fans_updated.connect(self._maybe_seed_fan_aliases)
         # DEC-247: re-key fan names whose hwmon id a driver update reshaped. Same
         # first-poll trigger and the same demo exclusion, for the same reasons.
@@ -1609,6 +1617,8 @@ class MainWindow(QWidget):
         self.system_state_page.cleanup()
         self.hardware_page.cleanup()
         self.theme_page.cleanup()  # DEC-215
+        # Last: it can wait out a read the daemon is not answering.
+        self.settings_page.cleanup()
         super().closeEvent(event)
 
     def _on_capabilities_updated_for_kernel_warnings(self, caps) -> None:

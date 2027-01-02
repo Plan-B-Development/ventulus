@@ -101,12 +101,27 @@ across; nothing needs doing by hand.
   `~/.local/share/control-ofc` (saved PWM Test Reports) to `~/.config/ventulus`
   and `~/.local/share/ventulus`, all or nothing, and points saved folder settings
   at the new places. Reports saved by Control-OFC still open.
+  If a file cannot be copied (no permission to read it, a full disk), nothing is brought
+  across and the app shows a warning that names it. Put that right, close the app and
+  open it again: it tries at every start until it works, and keeps what you have
+  changed in Ventulus in the meantime. It does not try while another Ventulus window
+  is open.
 - **Old clients.** For the 5.x series `/run/control-ofc/control-ofc.sock` links to
   the new socket, so a 4.x client keeps working, and the daemon refuses to start
   while something else still serves on that old path. A tray you switched off in
   autostart stays off.
 
-The old directories are left in place. Once you are satisfied, remove them:
+The old directories are left in place, and they are the only copy of anything that did not
+come across. Before you remove them, start the app, check that your profiles, themes and
+fan names are there and that no warning mentions Control-OFC, and check that this lists
+nothing:
+
+```bash
+ls -d ~/.config/.ventulus.import-pending ~/.local/share/.ventulus.import-pending 2>/dev/null
+```
+
+Versions up to 6.7.0 did not show that warning or try again, so look at your profiles and
+fan names even if you upgraded long ago. Then remove the old directories:
 
 ```bash
 sudo rm -rf /etc/control-ofc /var/lib/control-ofc

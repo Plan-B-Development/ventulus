@@ -130,7 +130,7 @@ class TestNothingToImport:
         text = page._export_result_label.text()
         assert text.startswith("Nothing imported"), text
         assert "app_settings.json" in text
-        assert "Settings imported" not in text
+        assert "settings imported" not in text.lower()
         assert not list((config_dir() / "backups").glob("*.json"))
 
     def test_a_real_export_still_imports_and_backs_up(self, tmp_path, qtbot, monkeypatch):
@@ -142,7 +142,7 @@ class TestNothingToImport:
 
         _drive_import(page, monkeypatch, imp)
 
-        assert page._export_result_label.text().startswith("Settings imported")
+        assert "settings imported" in page._export_result_label.text()
         assert list((config_dir() / "backups").glob("settings_backup_*.json"))
 
 

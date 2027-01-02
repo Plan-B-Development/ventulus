@@ -20,6 +20,17 @@ rename. Version numbers carry on from Control-OFC.
   the app started, even an unedited one, and ran that.
 - Removing a fan that turned out to be read-only no longer publishes unsaved edits, drafts or an outdated
   copy along with the correction.
+- **Scrolling the Settings page no longer changes the settings under the pointer.** The wheel edited the
+  number or list it passed over and, for the daemon's own settings, saved it: the coolant limit, the exit
+  minimum and the preferred CPU sensor among them. If you have scrolled there, check those values.
+- **Import Config no longer clears your fan names.** An empty or damaged list in the file removed them all;
+  names are now merged fan by fan. The result says what happened to the profiles, themes and settings, and a
+  file that cannot be written stops the import before your settings are changed.
+- **Opening Settings no longer freezes the window while the daemon is not answering.** It could take 15
+  seconds.
+- **A Control-OFC import that fails is shown and tried again at the next start.** It was only logged and never
+  repeated, and the manual then told you to delete the old files. Check that your profiles and fan names came
+  across before you delete them.
 
 ## [6.7.0] — 2027-01-01
 

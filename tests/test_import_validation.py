@@ -493,8 +493,8 @@ class TestSettingsPageImportValidation:
                 "curves": [],
             }
         }
-        skipped = page._import_profiles(data)
-        assert skipped == 0
+        part = page._import_profiles(data)
+        assert not part.bad, part.text
         assert (profiles / "good.json").exists()
 
     def test_invalid_profile_skipped(self, tmp_path, qtbot, monkeypatch):
@@ -513,8 +513,8 @@ class TestSettingsPageImportValidation:
             },
             "also_bad": "not a dict",
         }
-        skipped = page._import_profiles(data)
-        assert skipped == 2
+        part = page._import_profiles(data)
+        assert part.bad and "(2 invalid, skipped)" in part.text
         assert (profiles / "good.json").exists()
         assert not (profiles / "bad.json").exists()
         assert not (profiles / "also_bad.json").exists()
@@ -533,16 +533,16 @@ class TestSettingsPageImportValidation:
                 "curves": [],
             }
         }
-        skipped = page._import_profiles(data)
-        assert skipped == 1
+        part = page._import_profiles(data)
+        assert part.bad and "(1 invalid, skipped)" in part.text
         assert not (profiles / "innocent.json").exists()
         assert not (tmp_path / "escaped.json").exists()
 
     def test_valid_theme_imported(self, tmp_path, qtbot, monkeypatch):
         page, _profiles, themes = self._make_page(tmp_path, qtbot, monkeypatch)
         data = {"mytheme": {"name": "My Theme", "app_bg": "#001122", "version": 2}}
-        skipped = page._import_themes(data)
-        assert skipped == 0
+        part = page._import_themes(data)
+        assert not part.bad, part.text
         assert (themes / "mytheme.json").exists()
 
     def test_invalid_theme_skipped(self, tmp_path, qtbot, monkeypatch):
@@ -551,8 +551,8 @@ class TestSettingsPageImportValidation:
             "good": {"name": "Good", "version": 2},
             "bad": "not a dict",
         }
-        skipped = page._import_themes(data)
-        assert skipped == 1
+        part = page._import_themes(data)
+        assert part.bad and "(1 invalid, skipped)" in part.text
         assert (themes / "good.json").exists()
         assert not (themes / "bad.json").exists()
 
@@ -576,8 +576,8 @@ class TestSettingsPageImportValidation:
                 "curves": [],
             },
         }
-        skipped = page._import_profiles(data)
-        assert skipped == 1
+        part = page._import_profiles(data)
+        assert part.bad and "(1 invalid, skipped)" in part.text
         # The good sibling imported and is the ONLY file in the profiles dir.
         assert sorted(p.name for p in profiles.glob("*.json")) == ["good.json"]
         # Nothing escaped into the parent (covers the "../" cases).
@@ -591,8 +591,8 @@ class TestSettingsPageImportValidation:
             "good": {"name": "Good", "app_bg": "#001122", "version": 2},
             evil_name: {"name": "Evil", "app_bg": "#001122", "version": 2},
         }
-        skipped = page._import_themes(data)
-        assert skipped == 1
+        part = page._import_themes(data)
+        assert part.bad and "(1 invalid, skipped)" in part.text
         assert sorted(p.name for p in themes.glob("*.json")) == ["good.json"]
         assert list(tmp_path.glob("*.json")) == []
 
@@ -618,7 +618,7 @@ class TestSettingsPageImportValidation:
                 "curves": [],
             }
         }
-        skipped = page._import_profiles(data)
-        assert skipped == 0
+        part = page._import_profiles(data)
+        assert not part.bad, part.text
         assert (profiles / "good.json").exists()
         assert "good.json" in calls

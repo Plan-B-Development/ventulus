@@ -14,16 +14,19 @@ import contextlib
 import hashlib
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, Signal, Slot
 
+from ventulus.api.errors import DaemonError, DaemonTimeout, DaemonUnavailable
 from ventulus.constants import VERIFY_TIMEOUT_S
 from ventulus.services.daemon_features import unsupported_feature_message
 from ventulus.services.diag_cli_view import slot_busy_text
 
 if TYPE_CHECKING:
     from ventulus.api.client import DaemonClient
+    from ventulus.api.models import DaemonConfig, HardwareReadiness, HwmonInventory
 
 log = logging.getLogger(__name__)
 
@@ -862,3 +865,65 @@ class _OpenFanFirmwareWorker(_SocketWorker):
             (self.run_error if cancelled else self.cancel_failed).emit(category, message)
 
         self._guard(call, "cancellation", failed)
+
+
+@dataclass
+class SettingsReads:
+    """One reply to the Settings page: each part is its answer or its error.
+
+    ``None`` is a part that was not asked for. The two ``*_epoch`` values come
+    back as sent, so the page can tell a reply that a later write overtook.
+    """
+
+    config_epoch: int
+    sensors_epoch: int
+    inventory: HwmonInventory | DaemonError | None = None
+    readiness: HardwareReadiness | DaemonError | None = None
+    config: DaemonConfig | DaemonError | None = None
+
+
+class _SettingsReadWorker(_SocketWorker):
+    """Runs in a QThread: what the Settings page reads from the daemon on arrival.
+
+    On the UI thread these three reads froze the window for their 5 s timeout
+    each while a daemon accepted connections and never answered (`SET-c`).
+    """
+
+    done = Signal(object)  # SettingsReads, exactly one per request
+
+    @Slot(object, bool, bool)
+    def do_read(self, reply: SettingsReads, sensors: bool, config: bool) -> None:
+        steps: list[tuple[str, Callable[[DaemonClient], object]]] = []
+        if config:
+            steps.append(("config", lambda c: c.get_daemon_config()))
+        if sensors:
+            steps.append(("inventory", lambda c: c.inventory_hwmon()))
+        if config:
+            steps.append(("readiness", lambda c: c.hardware_readiness()))
+        unreachable: DaemonError | None = None
+        for part, call in steps:
+            # A daemon that did not answer one read will not answer the next, and
+            # asking again would only add another timeout.
+            answer = unreachable or self._ask(part, call)
+            if isinstance(answer, (DaemonTimeout, DaemonUnavailable)):
+                unreachable = answer
+            setattr(reply, part, answer)
+        if not self._shut_down:
+            self.done.emit(reply)
+
+    def _ask(self, part: str, call: Callable[[DaemonClient], object]) -> object:
+        try:
+            return call(self._ensure_client())
+        except DaemonUnavailable as e:
+            self._drop_client()
+            return e
+        except DaemonError as e:
+            return e
+        except (ConnectionError, OSError) as e:
+            self._drop_client()
+            return DaemonUnavailable(message=str(e))
+        except Exception as e:
+            self._backstop(e, f"reading {part}", None)
+            return DaemonError(
+                code="internal", message=unexpected_error_message("the read"), source="gui"
+            )

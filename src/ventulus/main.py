@@ -168,11 +168,6 @@ def _resolve_startup_theme(theme_name: str) -> ThemeTokens:
 
 
 def main() -> int:
-    # Control-OFC 4.x settings and reports come across once (DEC-493), before
-    # anything below writes into the new directories.
-    import_legacy_user_dirs()
-    ensure_dirs()
-
     # Defense-in-depth: a last-resort exception hook so nothing fails silently
     # on a worker thread, plus routing Qt's own log messages into Python
     # logging. The primary daemon-disconnect handling is in the API client and
@@ -244,6 +239,14 @@ def main() -> int:
         # That is the per-user (not per-session) key granularity, which is a
         # design choice rather than a defect — see `T1-j` in the register.
         log.warning("Another instance is running but did not respond; opening a new window")
+
+    # Control-OFC 4.x settings and reports come across once (DEC-493): before
+    # anything below writes into the new directories, and after the check above,
+    # because a launch that only raises the open window must not import behind it
+    # (that window would write its own settings back over the result). What could
+    # not be brought is reported further down, once there is somewhere to show it.
+    legacy_import = import_legacy_user_dirs()
+    ensure_dirs()
 
     # Register the bundled OFL fonts (Space Grotesk / DM Sans) before any theme
     # stylesheet or app font is applied, so the theme's font tokens resolve
@@ -317,6 +320,21 @@ def main() -> int:
     # unlogged — the very failure this wiring exists to prevent.
     diagnostics.attach_alert_source(state)
 
+    for problem in legacy_import.problems:
+        state.add_warning(
+            level="warning",
+            source="import",
+            message=problem.message(),
+            key=f"legacy_import:{problem.old}",
+        )
+    for what in legacy_import.kept:
+        diagnostics.log_event(
+            "info",
+            "import",
+            f"Kept {what}: saved here after the Control-OFC import first failed. "
+            "The older version is still in the Control-OFC folder.",
+        )
+
     profile_load_errors = profile_service.load()
     for path, reason in profile_load_errors:
         # Surface per-profile load failures to Diagnostics so a corrupted
@@ -367,6 +385,7 @@ def main() -> int:
         client=client if not demo_mode else None,
         diagnostics_service=diagnostics,
         demo_mode=demo_mode,
+        seed_fan_names=not legacy_import.settings_pending,
     )
     window.show()
 
@@ -400,6 +419,7 @@ def main() -> int:
     # order above is load-bearing (see tests/test_worker_teardown_p2_2.py) and
     # nothing here should be inserted into it.
     instance.close()
+    legacy_import.close()
 
     sys.exit(exit_code)
 

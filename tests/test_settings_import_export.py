@@ -162,8 +162,8 @@ class TestThemeColorImport:
             "good": {"name": "Good", "app_bg": "#112233", "version": 2},
             "bad": {"name": "Bad", "app_bg": "}; color:red", "version": 2},
         }
-        skipped = page._import_themes(data)
-        assert skipped == 1
+        part = page._import_themes(data)
+        assert part.bad and "(1 invalid, skipped)" in part.text
         assert (themes_dir() / "good.json").exists()
         assert not (themes_dir() / "bad.json").exists()
 

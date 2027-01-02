@@ -24,12 +24,14 @@ from PySide6.QtCore import QObject, Slot
 from ventulus.services.app_state import AppState
 from ventulus.ui.pages.diagnostics_workers import (
     UNEXPECTED_VERIFY_ERROR,
+    SettingsReads,
     _ControlPathWorker,
     _GpuVerifyWorker,
     _HardwareReadinessWorker,
     _HwDiagWorker,
     _OpenFanCalibrationWorker,
     _OpenFanFirmwareWorker,
+    _SettingsReadWorker,
     _VerifyWorker,
     unexpected_error_message,
 )
@@ -325,6 +327,35 @@ def test_the_fan_tools_probe_ends_in_the_backstop(qapp, caplog, monkeypatch):
     assert [r.levelno for r in caplog.records] == [logging.DEBUG]
 
 
+def test_the_settings_reads_end_in_the_backstop(qapp, caplog):
+    """`do_read` has one signal, which the page waits for before it asks again:
+    an unexpected failure must arrive on it as an error, and after shutdown
+    nothing may arrive at all."""
+    worker = _SettingsReadWorker("/tmp/x.sock")
+    client = MagicMock()
+    client.inventory_hwmon.side_effect = CLOSED
+    client.hardware_readiness.side_effect = CLOSED
+    client.get_daemon_config.side_effect = CLOSED
+    worker._client = client
+    replies: list[SettingsReads] = []
+    worker.done.connect(replies.append)
+
+    with caplog.at_level(logging.DEBUG):
+        worker.do_read(SettingsReads(1, 2), True, True)
+    (reply,) = replies
+    for answer in (reply.inventory, reply.readiness, reply.config):
+        assert answer.message == unexpected_error_message("the read")
+    assert (reply.config_epoch, reply.sensors_epoch) == (1, 2)
+    assert {r.levelno for r in caplog.records} == {logging.ERROR}
+
+    caplog.clear()
+    worker.shutdown()
+    with caplog.at_level(logging.DEBUG):
+        worker.do_read(SettingsReads(1, 2), True, True)
+    assert len(replies) == 1
+    assert {r.levelno for r in caplog.records} == {logging.DEBUG}
+
+
 def test_every_worker_slot_is_covered_by_this_file():
     """Enumerate the population, then subtract: a slot added later without a
     case here fails, rather than shipping without the backstop unseen."""
@@ -340,6 +371,7 @@ def test_every_worker_slot_is_covered_by_this_file():
     slots = {(cls, name) for cls in workers for name in vars(cls) if name.startswith("do_")}
     covered = {(case[1], case[2]) for case in CASES} | {
         (_HwDiagWorker, "do_probe_fan_tools"),
+        (_SettingsReadWorker, "do_read"),
     }
     assert len(workers) >= 7, "precondition: the worker classes were found"
     assert slots - covered == set(), f"slots with no backstop case: {sorted(slots - covered)}"

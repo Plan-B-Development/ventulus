@@ -5,16 +5,18 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QStandardPaths, Qt, Signal
+from PySide6.QtCore import QObject, QStandardPaths, Qt, QThread, Signal, Slot
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from ventulus.api.client import DaemonClient
+    from ventulus.api.models import DaemonConfig, HardwareReadiness, HwmonInventory
     from ventulus.services.series_selection import SeriesSelectionModel
     from ventulus.services.update_check import ComponentStatus, UpdateReport
 from PySide6.QtWidgets import (
@@ -39,7 +41,7 @@ from PySide6.QtWidgets import (
 )
 
 from ventulus.api.errors import DaemonError, DaemonUnavailable
-from ventulus.constants import PAGE_CONTROLS, PAGE_DASHBOARD, PAGE_SETTINGS
+from ventulus.constants import API_TIMEOUT_S, PAGE_CONTROLS, PAGE_DASHBOARD, PAGE_SETTINGS
 from ventulus.knowledge.sensor_knowledge import sensor_display_name
 from ventulus.paths import (
     app_settings_path,
@@ -73,6 +75,8 @@ from ventulus.ui.components.cards import Card, SectionHeader
 from ventulus.ui.components.tables import apply_dense_table
 from ventulus.ui.components.toggle_switch import ToggleSwitch
 from ventulus.ui.components.transient import exec_dialog
+from ventulus.ui.components.wheel import let_wheel_scroll_page
+from ventulus.ui.pages.diagnostics_workers import SettingsReads, _SettingsReadWorker
 from ventulus.ui.qt_util import set_chip_class
 from ventulus.ui.theme import ThemeTokens
 from ventulus.ui.update_controller import UpdateController
@@ -208,6 +212,26 @@ def _same_dir(a: str, b: str) -> bool:
         return a == b
 
 
+@dataclass(frozen=True)
+class _ImportPart:
+    """What Import Config did with one part of the file, for its result line."""
+
+    text: str
+    #: Something in the file was not imported.
+    bad: bool = False
+    #: A write failed, so the parts after this one are not tried.
+    stop: bool = False
+    next_launch: bool = False
+
+
+def _imported_part(kind: str, written: int, skipped: int) -> _ImportPart:
+    text = f"{written} {kind}{'' if written == 1 else 's'} imported"
+    if skipped:
+        text += f" ({skipped} invalid, skipped)"
+    # The theme list is read again on arrival; the profile list only at a start.
+    return _ImportPart(text, bad=bool(skipped), next_launch=kind == "profile" and written > 0)
+
+
 def _safe_import_name(name: str, dest_dir: Path) -> str | None:
     """Validate an untrusted import key used as a ``<name>.json`` filename.
 
@@ -275,6 +299,8 @@ class SettingsPage(QWidget):
     series_colors_changed = Signal(dict)
     # Sync Local Profiles uploaded these profile ids, past ProfileService (DEC-520).
     profiles_uploaded = Signal(list)
+    # To the read worker: a blank reply to fill, and which parts to read.
+    _read_request = Signal(object, bool, bool)
 
     def __init__(
         self,
@@ -331,6 +357,17 @@ class SettingsPage(QWidget):
         # ``_prefs_loaded`` gates the one-time lazy fetch on first show.
         self._populating_prefs = False
         self._prefs_loaded = False
+        # The daemon reads this page makes on arrival run on a worker thread
+        # (`SET-c`). One request is out at a time; what is asked for meanwhile
+        # waits in `_reads_queued` as (sensors, config). An epoch moves on with
+        # every read or write made here, so a reply sent before it is dropped.
+        self._read_worker: _SettingsReadWorker | None = None
+        self._read_thread: QThread | None = None
+        self._read_in_flight = False
+        self._reads_queued = (False, False)
+        self._closed = False
+        self._config_epoch = 0
+        self._sensors_epoch = 0
         # Set by `_sync_profile_search_dir` when the new profiles directory was
         # registered but the old one could not be retired, so the status line can
         # say so instead of reporting an unqualified success.
@@ -391,6 +428,9 @@ class SettingsPage(QWidget):
         col2.addStretch()
         cols.addLayout(col1, 1)
         cols.addLayout(col2, 1)
+        # Every field on the page, the ones that write to the daemon at once above
+        # all: scrolling past one must not change it (`SET-a`).
+        let_wheel_scroll_page(body)
         self._app_scroll.setWidget(body)
         layout.addWidget(self._app_scroll, 1)
 
@@ -1357,15 +1397,26 @@ class SettingsPage(QWidget):
     )
 
     def _refresh_daemon_config(self) -> None:
-        """Fetch GET /config and render it. 404-tolerant (pre-2.16.0 daemon).
+        """Fetch GET /config and render it, at once. 404-tolerant (pre-2.16.0 daemon).
 
-        Runs on every arrival at the page, after each write, and when
-        capabilities refresh while the page is on screen (reconnect, daemon
-        restart, the 300 s refresh; `_follow_daemon_config`). It used to run once
-        per session, so a daemon restart left the "restart required" banner up
-        and a failed read after a write left the card disabled for good (GUI
-        audit 2026-10-14, batch B).
+        What a write does next, so the card shows the daemon's answer to it.
+        Arriving at the page and a capabilities refresh while it is on screen
+        (reconnect, daemon restart, the 300 s refresh; `_follow_daemon_config`)
+        read the same thing on the worker instead (`_read_from_daemon`).
         """
+        self._config_epoch += 1  # a reply still on its way is older than this one
+        if not self._daemon_config_readable():
+            return
+        try:
+            answer = self._client.get_daemon_config()
+        except DaemonError as e:
+            answer = e
+        except (ConnectionError, OSError) as e:
+            answer = DaemonUnavailable(message=str(e))
+        self._show_daemon_config(answer)
+
+    def _daemon_config_readable(self) -> bool:
+        """Whether there is a daemon that can report its configuration to ask."""
         # `WIRE-k`: latch on the daemon's own answer BEFORE the request, instead
         # of only on a 404 coming back. `daemon_supports` is `None` on any daemon
         # predating the flag, which falls through to the unchanged 404 arm below.
@@ -1378,15 +1429,17 @@ class SettingsPage(QWidget):
             )
         if self._client is None or self._daemon_config_unsupported:
             self._set_daemon_config_available(False)
-            return
-        try:
-            cfg = self._client.get_daemon_config()
-        except (DaemonUnavailable, ConnectionError, OSError):
+            return False
+        return True
+
+    def _show_daemon_config(self, answer: DaemonConfig | DaemonError) -> None:
+        """Render one answer to GET /config, or what its failure means."""
+        if isinstance(answer, DaemonUnavailable):
             self._daemon_cfg_note.setText("Daemon unavailable — configuration not loaded.")
             self._set_daemon_config_available(False)
             return
-        except DaemonError as e:
-            if getattr(e, "status", None) == 404:
+        if isinstance(answer, DaemonError):
+            if answer.status == 404:
                 # Older daemon: the card cannot be truthful, so it stands down
                 # rather than showing values it would have to invent.
                 self._daemon_config_unsupported = True
@@ -1395,13 +1448,15 @@ class SettingsPage(QWidget):
                     f"{requires_daemon('daemon_config_report')}."
                 )
             else:
+                self._daemon_cfg_note.setText(self._DAEMON_CFG_NOTE)
                 self._set_daemon_cfg_result(
-                    f"Could not read daemon configuration: {e.message}", "CriticalChip"
+                    f"Could not read daemon configuration: {answer.message}", "CriticalChip"
                 )
                 self._daemon_cfg_read_error_shown = True
             self._set_daemon_config_available(False)
             return
 
+        cfg = answer
         self._daemon_config = cfg
         # Latch only on a real answer. Setting this before the call (as it was)
         # meant a single timeout or a daemon restart during the user's first
@@ -1537,15 +1592,15 @@ class SettingsPage(QWidget):
             if self._daemon_cfg_loaded and not self._daemon_config_unsupported:
                 self._apply_daemon_config_gating(self._daemon_config)
             return
-        self._refresh_port_probe_availability()
-        self._refresh_daemon_config()
+        self._read_from_daemon(config=True)
 
     def _daemon_cfg_editing(self) -> bool:
         """Whether a daemon-config editor has focus and holds an uncommitted value.
 
         Uncommitted means it differs from what the daemon last reported (the
         write guard's own baseline). A key the daemon did not report has no
-        baseline, so focus alone counts there.
+        baseline, so focus alone counts there. A number that is half typed counts
+        too: until the text is a number in range, ``value()`` is still the old one.
         """
         focus = QApplication.focusWidget()
         if focus is None:
@@ -1553,6 +1608,10 @@ class SettingsPage(QWidget):
         for key, widget in self._daemon_key_widgets.items():
             if widget is focus or widget.isAncestorOf(focus):
                 if key not in self._daemon_cfg_rendered:
+                    return True
+                if isinstance(widget, QSpinBox) and widget.text() != (
+                    widget.prefix() + widget.textFromValue(widget.value()) + widget.suffix()
+                ):
                     return True
                 return self._daemon_editor_value(widget) != self._daemon_cfg_rendered[key]
         return False
@@ -1951,9 +2010,11 @@ class SettingsPage(QWidget):
         if self._client is None:
             return
         try:
-            readiness = self._client.hardware_readiness()
+            self._note_port_probe_readiness(self._client.hardware_readiness())
         except (DaemonError, ConnectionError, OSError):
             return
+
+    def _note_port_probe_readiness(self, readiness: HardwareReadiness) -> None:
         superio = getattr(readiness, "superio", None)
         if superio is None or superio.port_probe_available:
             self._port_probe_reason = ""
@@ -2490,6 +2551,9 @@ class SettingsPage(QWidget):
         v.addWidget(backup_note)
 
         self._export_result_label = QLabel("")
+        # Names every part of an import, and can hold a file name from the file.
+        self._export_result_label.setTextFormat(Qt.TextFormat.PlainText)  # DEC-231
+        self._export_result_label.setWordWrap(True)
         v.addWidget(self._export_result_label)
         return card
 
@@ -2888,16 +2952,13 @@ class SettingsPage(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        # Load preferred-sensor options from the daemon the first time Settings
-        # is shown — a light, cache-backed GET kept off the startup path.
-        if not self._prefs_loaded and self._client is not None:
-            self._refresh_preferred_sensors()
-        # Daemon config is read on every arrival, not at startup: the daemon
-        # may have restarted, or a key stopped being restart-pending, since the
-        # last visit, and a failed read must not stand for the session.
+        # Preferred-sensor options are read the first time Settings is shown — a
+        # light, cache-backed GET kept off the startup path. Daemon config is read
+        # on every arrival, not at startup: the daemon may have restarted, or a
+        # key stopped being restart-pending, since the last visit, and a failed
+        # read must not stand for the session.
         if self._client is not None:
-            self._refresh_port_probe_availability()
-            self._refresh_daemon_config()
+            self._read_from_daemon(sensors=not self._prefs_loaded, config=True)
         # The mirrored surfaces reflect state owned elsewhere (fans arrive by
         # poll; sensors are hidden from Overview; colours are picked on the
         # Dashboard), so re-read on arrival rather than trusting construction.
@@ -2909,8 +2970,92 @@ class SettingsPage(QWidget):
         # Unsaved edits on this page are kept.
         self._sync_batched_settings()
 
+    # ─── Reads on arrival (worker thread, `SET-c`) ──────────────────
+
+    def _read_from_daemon(self, *, sensors: bool = False, config: bool = False) -> None:
+        """Ask the worker for the sensor list and/or the daemon configuration.
+
+        The window keeps running meanwhile. Until the first configuration
+        arrives the card's editors are off: they hold Qt's minimums, and leaving
+        one would send that number to the daemon.
+        """
+        sensors = sensors and self._preferred_sensors_readable()
+        config = config and self._daemon_config_readable()
+        if config and not self._daemon_cfg_loaded:
+            self._set_daemon_config_available(False)
+            self._daemon_cfg_note.setText("Reading the daemon's configuration…")
+        if self._closed or not (sensors or config):
+            return
+        if self._read_in_flight:
+            queued_sensors, queued_config = self._reads_queued
+            self._reads_queued = (queued_sensors or sensors, queued_config or config)
+            return
+        if self._read_worker is None:
+            self._read_thread = QThread(self)
+            self._read_worker = _SettingsReadWorker(self._client.socket_path)
+            self._read_worker.moveToThread(self._read_thread)
+            self._read_request.connect(
+                self._read_worker.do_read, Qt.ConnectionType.QueuedConnection
+            )
+            self._read_worker.done.connect(
+                self._on_daemon_reads, Qt.ConnectionType.QueuedConnection
+            )
+            self._read_thread.start()
+        self._read_in_flight = True
+        self._read_request.emit(
+            SettingsReads(self._config_epoch, self._sensors_epoch), sensors, config
+        )
+
+    @Slot(object)
+    def _on_daemon_reads(self, reads: SettingsReads) -> None:
+        if self._closed:
+            return  # posted before `cleanup` cut the connection
+        self._read_in_flight = False
+        sensors, config = self._reads_queued
+        self._reads_queued = (False, False)
+        if reads.inventory is not None:
+            if reads.sensors_epoch == self._sensors_epoch:
+                self._show_preferred_sensors(reads.inventory)
+            else:
+                sensors = True  # a choice made meanwhile overtook it: read again
+        if reads.readiness is not None and not isinstance(reads.readiness, DaemonError):
+            self._note_port_probe_readiness(reads.readiness)
+        if reads.config is not None and reads.config_epoch == self._config_epoch:
+            if self._daemon_cfg_loaded and self._daemon_cfg_editing():
+                # Not over a value being typed (`_follow_daemon_config`'s rule): the
+                # read that follows its write shows both.
+                self._apply_daemon_config_gating(self._daemon_config)
+            else:
+                self._show_daemon_config(reads.config)
+        if sensors or config:
+            self._read_from_daemon(sensors=sensors, config=config)
+
+    def cleanup(self) -> None:
+        """Stop the read worker; called when the window closes.
+
+        Closing the client does not interrupt a read that is already waiting
+        (measured on Linux), so the wait covers that read's own timeout: ending
+        the thread by force is the last resort.
+        """
+        self._closed = True
+        if self._read_worker is not None:
+            QObject.disconnect(self, None, self._read_worker, None)
+            QObject.disconnect(self._read_worker, None, None, None)
+            self._read_worker.shutdown()
+        if self._read_thread is not None:
+            self._read_thread.quit()
+            if not self._read_thread.wait(int(API_TIMEOUT_S * 1000) + 1000):
+                log.warning("The Settings read did not stop in time; terminating its thread")
+                self._read_thread.terminate()
+                self._read_thread.wait(1000)
+        self._read_worker = None
+        self._read_thread = None
+
     def _refresh_preferred_sensors(self) -> None:
-        """Fetch the classified sensor inventory and (re)populate the combos."""
+        """Re-read the classified sensor inventory and refill the combos."""
+        self._read_from_daemon(sensors=True)
+
+    def _preferred_sensors_readable(self) -> bool:
         # `WIRE-k`: the daemon's own answer, before the request. Unlike the two
         # latched features above this one is re-checked on every refresh and
         # nothing is cached — the combos are rebuilt each time, so there is no
@@ -2918,26 +3063,26 @@ class SettingsPage(QWidget):
         caps = self._state.capabilities if self._state else None
         if daemon_supports("preferred_sensors", caps) is False:
             self._set_pref_result(unsupported_feature_message("preferred_sensors"), "CautionChip")
-            return
+            return False
         if self._client is None:
             self._set_pref_result(
                 "Daemon not connected — preferred sensors unavailable.", "CautionChip"
             )
-            return
-        from ventulus.api.errors import DaemonError, DaemonUnavailable
+            return False
+        return True
 
-        try:
-            inv = self._client.inventory_hwmon()
-        except (DaemonUnavailable, ConnectionError, OSError):
+    def _show_preferred_sensors(self, inv: HwmonInventory | DaemonError) -> None:
+        """Fill the combos from one inventory, or say why there is none."""
+        if isinstance(inv, DaemonUnavailable):
             self._set_pref_result("Daemon unavailable — could not load sensors.", "CautionChip")
             return
-        except DaemonError as e:
-            if getattr(e, "status", None) == 404:
+        if isinstance(inv, DaemonError):
+            if inv.status == 404:
                 self._set_pref_result(
                     unsupported_feature_message("preferred_sensors"), "CautionChip"
                 )
             else:
-                self._set_pref_result(f"Could not load sensors: {e.message}", "CriticalChip")
+                self._set_pref_result(f"Could not load sensors: {inv.message}", "CriticalChip")
             return
 
         self._prefs_loaded = True
@@ -3009,8 +3154,7 @@ class SettingsPage(QWidget):
     def _post_preferred(self, role: str, sensor_id: str | None) -> None:
         if self._client is None:
             return
-        from ventulus.api.errors import DaemonError, DaemonUnavailable
-
+        self._sensors_epoch += 1  # a list still on its way shows the choice before this
         try:
             if role == "cpu":
                 self._client.set_preferred_cpu_sensor(sensor_id)
@@ -3127,6 +3271,8 @@ class SettingsPage(QWidget):
             # The daemon card's list is now stale — re-read it if it is loaded.
             if self._daemon_cfg_loaded:
                 self._refresh_daemon_config()
+            elif self._read_in_flight:
+                self._read_from_daemon(config=True)  # the one on its way is older
         self._set_status("; ".join(notes))
 
     def _confirm_dir_move(self, kind: str, old_dir: Path, new_dir: Path) -> list[Path] | None:
@@ -3423,76 +3569,110 @@ class SettingsPage(QWidget):
 
             # Auto-backup current settings before applying anything.
             backup_path = self._create_backup()
+        except (OSError, ValueError) as e:
+            self._set_export_result(f"Import failed, nothing was changed: {e}", "CriticalChip")
+            return
 
-            # Merge imported settings onto the current ones so machine-specific
-            # state (window geometry, data-dir overrides, …) is preserved and
-            # only portable preferences are overwritten (DEC-140). Stripping the
-            # machine keys from the *incoming* data means even a legacy full
-            # export can never move the window or wipe local overrides.
-            incoming = raw.get("settings")
-            save_error = None
-            if isinstance(incoming, dict):
-                from ventulus.services.app_settings_service import MACHINE_SPECIFIC_KEYS
+        # Each part reports for itself, and settings go last: a write that fails
+        # stops the import there, so the line below names exactly what changed
+        # (`SET-b`).
+        parts: list[_ImportPart] = []
+        for key, apply in (
+            ("profiles", self._import_profiles),
+            ("themes", self._import_themes),
+            ("settings", self._apply_imported_settings),
+        ):
+            incoming = raw.get(key)
+            if incoming is None:
+                continue
+            if parts and parts[-1].stop:
+                parts.append(_ImportPart(f"{key} not imported", bad=True, stop=True))
+            elif not isinstance(incoming, dict):
+                parts.append(_ImportPart(f"{key} not imported (not in a usable form)", bad=True))
+            else:
+                try:
+                    parts.append(apply(incoming))
+                except (
+                    OSError,
+                    KeyError,
+                    ValueError,
+                    TypeError,
+                    AttributeError,
+                    RecursionError,
+                ) as e:
+                    log.warning("Import of %s failed", key, exc_info=True)
+                    parts.append(_ImportPart(f"{key} failed: {e}", bad=True, stop=True))
 
-                merged = self._settings_svc.settings.to_dict()
-                merged.update({k: v for k, v in incoming.items() if k not in MACHINE_SPECIFIC_KEYS})
-                # DEC-431: a theme_name from an export written before the two-name
-                # Default Dark rule is read by the old rule, exactly as a settings
-                # file is on load — the merge would otherwise lend it our marker.
-                if "theme_name" in incoming and "theme_name_scheme" not in incoming:
-                    merged["theme_name_scheme"] = 0
-                imported = self._settings_svc.import_settings_from_dict(merged)
-                save_error = self._settings_svc.apply_imported(imported)
-                self._push_import_to_live_owners(imported)
-                self._load_current_settings()
-                # Apply live side effects, mirroring a manual Save (F11): the
-                # data-dir overrides. An import no longer pushes anything to the
-                # daemon (DEC-285) — `daemon_startup_delay_secs` is gone from
-                # AppSettings, so a shared config can no longer carry one
-                # machine's daemon setting onto another's, which was the DEC-140
-                # concern reaching a daemon-owned key.
-                #
-                # `profiles_dir_override` is a MACHINE_SPECIFIC_KEY and is
-                # stripped from the incoming data above, so the profiles
-                # directory cannot move on import and no search-dir sync is owed
-                # here.
-                self._apply_path_overrides()
+        text = "; ".join(part.text for part in parts)
+        text = f"Import: {text}."
+        if any(part.next_launch for part in parts):
+            text += " Some changes take effect on next launch."
+        if backup_path:
+            text += f" Settings backup: {backup_path.name}."
+        if any(part.stop for part in parts):
+            css = "CriticalChip"
+        else:
+            css = "WarningChip" if any(part.bad for part in parts) else "SuccessChip"
+        self._set_export_result(text, css)
 
-            # Apply profiles if present.
-            skipped = 0
-            profiles = raw.get("profiles")
-            if isinstance(profiles, dict):
-                skipped += self._import_profiles(profiles)
+    def _apply_imported_settings(self, incoming: dict) -> _ImportPart:
+        """Merge imported settings onto the current ones and apply them.
 
-            # Apply custom themes if present.
-            themes = raw.get("themes")
-            if isinstance(themes, dict):
-                skipped += self._import_themes(themes)
+        Machine-specific state (window geometry, data-dir overrides, …) is
+        preserved and only portable preferences are overwritten (DEC-140).
+        Stripping the machine keys from the *incoming* data means even a legacy
+        full export can never move the window or wipe local overrides.
 
-            backup_msg = f" (backup: {backup_path.name})" if backup_path else ""
-            skip_msg = f" ({skipped} invalid item(s) skipped)" if skipped else ""
-            if save_error is not None:
-                self._set_export_result(
-                    f"Settings imported for this session but not saved — {save_error}"
-                    f"{backup_msg}{skip_msg}",
-                    "CriticalChip",
-                )
-                return
-            css = "WarningChip" if skipped else "SuccessChip"
-            self._set_export_result(
-                f"Settings imported{backup_msg}{skip_msg} — "
-                "some changes take effect on next launch",
-                css,
+        Fan names are merged one by one and never cleared: a name can be all that
+        marks a header as the pump, and the map used to be replaced whole, so an
+        empty or malformed one removed every name (`SET-b`).
+        """
+        from ventulus.services.app_settings_service import MACHINE_SPECIFIC_KEYS
+
+        current = self._settings_svc.settings.to_dict()
+        merged = dict(current)
+        merged.update({k: v for k, v in incoming.items() if k not in MACHINE_SPECIFIC_KEYS})
+        # DEC-431: a theme_name from an export written before the two-name
+        # Default Dark rule is read by the old rule, exactly as a settings
+        # file is on load — the merge would otherwise lend it our marker.
+        if "theme_name" in incoming and "theme_name_scheme" not in incoming:
+            merged["theme_name_scheme"] = 0
+        imported = self._settings_svc.import_settings_from_dict(merged)
+        names = incoming.get("fan_aliases")
+        names_ignored = names is not None and not isinstance(names, dict)
+        # `from_dict` has dropped what is not a name and brought the ids up to
+        # date, so a name here replaces the one under the same fan.
+        given = {} if names_ignored else imported.fan_aliases
+        imported.fan_aliases = {
+            **current["fan_aliases"],
+            **{fan_id: name for fan_id, name in given.items() if name.strip()},
+        }
+        save_error = self._settings_svc.apply_imported(imported)
+        self._push_import_to_live_owners(imported)
+        self._load_current_settings()
+        # Apply live side effects, mirroring a manual Save (F11): the data-dir
+        # overrides. An import no longer pushes anything to the daemon
+        # (DEC-285) — `daemon_startup_delay_secs` is gone from AppSettings, so a
+        # shared config can no longer carry one machine's daemon setting onto
+        # another's, which was the DEC-140 concern reaching a daemon-owned key.
+        #
+        # `profiles_dir_override` is a MACHINE_SPECIFIC_KEY and is stripped from
+        # the incoming data above, so the profiles directory cannot move on
+        # import and no search-dir sync is owed here.
+        self._apply_path_overrides()
+        if save_error is not None:
+            return _ImportPart(
+                f"settings imported for this session but not saved ({save_error})",
+                bad=True,
+                stop=True,
             )
-        except (
-            json.JSONDecodeError,
-            OSError,
-            KeyError,
-            ValueError,
-            TypeError,
-            AttributeError,
-        ) as e:
-            self._set_export_result(f"Import failed: {e}", "CriticalChip")
+        if names_ignored:
+            return _ImportPart(
+                "settings imported, except fan names (not in a usable form)",
+                bad=True,
+                next_launch=True,
+            )
+        return _ImportPart("settings imported", next_launch=True)
 
     def _push_import_to_live_owners(self, imported) -> None:
         """Hand imported state to the objects that hold a live copy of it (`GSA-d`).
@@ -3560,11 +3740,8 @@ class SettingsPage(QWidget):
         log.info("Settings backup created: %s", backup)
         return backup
 
-    def _import_profiles(self, profiles: dict) -> int:
-        """Import profile JSON files from export data.
-
-        Returns the number of profiles that failed validation.
-        """
+    def _import_profiles(self, profiles: dict) -> _ImportPart:
+        """Import profile JSON files from export data."""
         from ventulus.paths import profiles_dir
         from ventulus.services.profile_service import Profile
 
@@ -3592,7 +3769,7 @@ class SettingsPage(QWidget):
             valid[name] = data
 
         if not valid:
-            return len(skipped)
+            return _imported_part("profile", 0, len(skipped))
 
         existing = [name for name in valid if (pdir / f"{name}.json").exists()]
         if existing:
@@ -3605,19 +3782,26 @@ class SettingsPage(QWidget):
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             )
             if reply != QMessageBox.StandardButton.Yes:
-                return len(skipped)
+                return _ImportPart("profiles not imported (you cancelled)", bad=True)
 
-        for name, data in valid.items():
+        for done, (name, data) in enumerate(valid.items()):
             dest = pdir / f"{name}.json"
-            atomic_write(dest, json.dumps(data, indent=2) + "\n")
+            try:
+                atomic_write(dest, json.dumps(data, indent=2) + "\n")
+            except OSError as e:
+                log.warning("Could not write imported profile %s: %s", dest, e)
+                return _ImportPart(
+                    f"{done} of {len(valid)} profiles imported, then {dest.name} could not "
+                    f"be written ({e.strerror or e})",
+                    bad=True,
+                    stop=True,
+                    next_launch=done > 0,
+                )
         log.info("Imported %d profile(s)", len(valid))
-        return len(skipped)
+        return _imported_part("profile", len(valid), len(skipped))
 
-    def _import_themes(self, themes_data: dict) -> int:
-        """Import custom theme JSON files from export data.
-
-        Returns the number of themes that failed validation.
-        """
+    def _import_themes(self, themes_data: dict) -> _ImportPart:
+        """Import custom theme JSON files from export data."""
         from ventulus.ui.theme import _apply_token_dict, _migrate_tokens
 
         td = themes_dir()
@@ -3657,13 +3841,22 @@ class SettingsPage(QWidget):
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             )
             if reply != QMessageBox.StandardButton.Yes:
-                return len(skipped)
+                return _ImportPart("themes not imported (you cancelled)", bad=True)
 
-        for name, data in valid.items():
+        for done, (name, data) in enumerate(valid.items()):
             dest = td / f"{name}.json"
-            atomic_write(dest, json.dumps(data, indent=2) + "\n")
+            try:
+                atomic_write(dest, json.dumps(data, indent=2) + "\n")
+            except OSError as e:
+                log.warning("Could not write imported theme %s: %s", dest, e)
+                return _ImportPart(
+                    f"{done} of {len(valid)} themes imported, then {dest.name} could not "
+                    f"be written ({e.strerror or e})",
+                    bad=True,
+                    stop=True,
+                )
         log.info("Imported %d theme(s)", len(valid))
-        return len(skipped)
+        return _imported_part("theme", len(valid), len(skipped))
 
     def _set_export_result(self, text: str, css_class: str) -> None:
         self._export_result_label.setText(text)

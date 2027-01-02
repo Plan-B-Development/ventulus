@@ -2,6 +2,8 @@
 
 The Settings page collects the application's own preferences: startup, behaviour, file locations, preferred sensors, backup, and the update check. It is a single scrolling surface of **cards** laid out in two columns; boolean options are shown as iOS-style **toggle switches**. The switches, choices and the default export folder are batched: change as many as you like, then click **Save Changes** in the page header to persist them all at once, to `~/.config/ventulus/app_settings.json`. Save writes only what you changed on the page, so a popup you turned off with *don't show again* stays off; if the settings file cannot be written, the status line says so and your changes stay pending for another Save. Everything else acts the moment you use it, with no Save step: **Daemon Configuration** and **Preferred Sensors**, because their values live on the daemon; a name edited in **Fan Names**; the **Profiles** and **Themes** folders; and every reset, clear and restore button on the maintenance cards (see [Resets & maintenance](#resets--maintenance)). The switches on the **Prompts & Dismissals** card are switches like any other and wait for **Save Changes**.
 
+The mouse wheel always scrolls the page, even with the pointer over a number or a list, so scrolling past a field never changes it. To change one, type, use the arrow keys or the small arrows, or open the list. The **Daemon Configuration** fields stay greyed out until the daemon has answered.
+
 Visual appearance (themes, fonts, colours) has its own **[Theme page](#theme-page)**, and export, import and the automatic settings backup live in the **Sync & Backup** card below.
 
 > **In demo mode, anything tied to your hardware stays in the session.** Demo's
@@ -141,9 +143,11 @@ Machine-specific state is deliberately **excluded** so the file is safe to share
 
 1. The file is validated; a malformed or unsupported file is rejected with a clear message and nothing changes. A file with no settings, profiles or themes in it (a settings backup is one) is refused with **Nothing imported**, and no backup is made
 2. A timestamped **backup** of your current settings file is created automatically
-3. Imported preferences are **merged** onto your current settings: your local machine-specific state (window size, data-directory overrides) is preserved, and directory overrides are applied immediately. Fan names and hidden chart series take effect at once. If the settings file cannot be written, the result says *imported for this session but not saved*. An import never changes your daemon's own configuration: daemon settings live on the daemon and are edited in the **Daemon Configuration** card, so a config shared with you cannot reconfigure your daemon
-4. Profiles from the export are written to your local profile folder (you are asked before overwriting existing ones); invalid profiles are skipped and counted
-5. Custom themes are copied to your themes directory (you are asked before overwriting existing ones); a theme containing an invalid colour is skipped
+3. Profiles from the export are written to your local profile folder (you are asked before overwriting existing ones); invalid profiles are skipped and counted
+4. Custom themes are copied to your themes directory (you are asked before overwriting existing ones); a theme containing an invalid colour is skipped
+5. Imported preferences are **merged** onto your current settings: your local machine-specific state (window size, data-directory overrides) is preserved, and directory overrides are applied immediately. Fan names are merged one fan at a time: a name in the file replaces yours for that fan, every other name stays, and an empty one clears nothing. Check the names afterwards if the file came from another computer, because a fan's name can be what marks it as a pump or CPU fan. Fan names and hidden chart series take effect at once. If the settings file cannot be written, the result says *imported for this session but not saved*. An import never changes your daemon's own configuration: daemon settings live on the daemon and are edited in the **Daemon Configuration** card, so a config shared with you cannot reconfigure your daemon
+
+The result line says what happened to the profiles, the themes and the settings separately. If a file cannot be written, the import stops there: the line names that file, and what comes after it, your settings included, is not imported.
 
 Some preferences (theme, chart range) take effect on the next launch.
 

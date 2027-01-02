@@ -24,6 +24,7 @@ import pytest
 from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication
 
+from tests.settings_reads import own, serve_reads, settle
 from tests.test_daemon_config_dec243 import _ConfigClient, _default_config, _key
 from tests.test_system_state_health_noise import _healthy_gigabyte
 from ventulus.api.errors import DaemonUnavailable
@@ -286,37 +287,43 @@ class _FlakyConfigClient(_ConfigClient):
         return super().get_daemon_config()
 
 
-def _settings_page(qtbot, app_state, settings_service, client):
+def _settings_page(qtbot, app_state, settings_service, client, monkeypatch):
     from ventulus.ui.pages.settings_page import SettingsPage
 
+    serve_reads(monkeypatch, client)
     page = SettingsPage(state=app_state, settings_service=settings_service, client=client)
-    qtbot.addWidget(page)
+    own(qtbot, page)
     return page
 
 
-def test_each_arrival_rereads_and_a_restart_clears_the_banner(qtbot, app_state, settings_service):
+def test_each_arrival_rereads_and_a_restart_clears_the_banner(
+    qtbot, app_state, settings_service, monkeypatch
+):
     app_state.capabilities = _caps()
     client = _FlakyConfigClient(config=_restart_pending_config())
-    page = _settings_page(qtbot, app_state, settings_service, client)
+    page = _settings_page(qtbot, app_state, settings_service, client, monkeypatch)
     page.show()
+    settle(qtbot, page)
     assert page._daemon_restart_banner.isVisibleTo(page), "precondition"
 
     # The daemon restarted between visits: nothing is pending now.
     client._config = _default_config()
     page.hide()
     page.show()
+    settle(qtbot, page)
     assert client.reads == 2
     assert not page._daemon_restart_banner.isVisibleTo(page)
 
 
 def test_a_failed_read_does_not_disable_the_card_for_the_session(
-    qtbot, app_state, settings_service
+    qtbot, app_state, settings_service, monkeypatch
 ):
     """The audit's path: a write lands, but the re-read after it fails."""
     app_state.capabilities = _caps()
     client = _FlakyConfigClient()
-    page = _settings_page(qtbot, app_state, settings_service, client)
+    page = _settings_page(qtbot, app_state, settings_service, client, monkeypatch)
     page.show()
+    settle(qtbot, page)
     assert page._poll_interval_spin.isEnabled(), "precondition"
     lead = page._daemon_cfg_note.text()
 
@@ -330,20 +337,25 @@ def test_a_failed_read_does_not_disable_the_card_for_the_session(
     client.fail = False
     page.hide()
     page.show()
+    settle(qtbot, page)
     assert page._poll_interval_spin.isEnabled()
     assert page._daemon_cfg_note.text() == lead
 
 
-def test_capabilities_after_the_config_regate_the_live_keys(qtbot, app_state, settings_service):
+def test_capabilities_after_the_config_regate_the_live_keys(
+    qtbot, app_state, settings_service, monkeypatch
+):
     """Settings as the startup page: its first read lands before `/capabilities`."""
     assert app_state.capabilities is None
     client = _FlakyConfigClient()
-    page = _settings_page(qtbot, app_state, settings_service, client)
+    page = _settings_page(qtbot, app_state, settings_service, client, monkeypatch)
     page.show()
+    settle(qtbot, page)
     assert not page._coolant_limit_spin.isEnabled(), "precondition: no capabilities yet"
     assert not page._exit_floor_spin.isEnabled(), "precondition: no capabilities yet"
 
     app_state.set_capabilities(_caps())
+    settle(qtbot, page)
 
     assert page._coolant_limit_spin.isEnabled()
     assert page._exit_floor_spin.isEnabled()
@@ -352,28 +364,34 @@ def test_capabilities_after_the_config_regate_the_live_keys(qtbot, app_state, se
 
 
 def test_a_capabilities_refresh_on_screen_clears_a_stale_restart_banner(
-    qtbot, app_state, settings_service
+    qtbot, app_state, settings_service, monkeypatch
 ):
     app_state.capabilities = _caps()
     client = _FlakyConfigClient(config=_restart_pending_config())
-    page = _settings_page(qtbot, app_state, settings_service, client)
+    page = _settings_page(qtbot, app_state, settings_service, client, monkeypatch)
     page.show()
+    settle(qtbot, page)
     assert page._daemon_restart_banner.isVisibleTo(page), "precondition"
 
     client._config = _default_config()
     # What polling does after it notices a daemon restart.
     app_state.set_capabilities(_caps())
+    settle(qtbot, page)
     assert not page._daemon_restart_banner.isVisibleTo(page)
 
 
-def test_a_capabilities_refresh_off_screen_reads_nothing(qtbot, app_state, settings_service):
+def test_a_capabilities_refresh_off_screen_reads_nothing(
+    qtbot, app_state, settings_service, monkeypatch
+):
     app_state.capabilities = _caps()
     client = _FlakyConfigClient()
-    page = _settings_page(qtbot, app_state, settings_service, client)
+    page = _settings_page(qtbot, app_state, settings_service, client, monkeypatch)
     page.show()
+    settle(qtbot, page)
     page.hide()
     reads = client.reads
     app_state.set_capabilities(_caps())
+    settle(qtbot, page)
     assert client.reads == reads
 
 
@@ -382,13 +400,16 @@ def _has_focus(widget) -> bool:
     return focus is not None and (focus is widget or widget.isAncestorOf(focus))
 
 
-def test_a_refresh_while_editing_keeps_the_typed_value(qtbot, app_state, settings_service):
+def test_a_refresh_while_editing_keeps_the_typed_value(
+    qtbot, app_state, settings_service, monkeypatch
+):
     """A capabilities refresh must not overwrite a value being typed, and still
     re-gates the card: here the coolant limit, gated until capabilities land."""
     assert app_state.capabilities is None
     client = _FlakyConfigClient()
-    page = _settings_page(qtbot, app_state, settings_service, client)
+    page = _settings_page(qtbot, app_state, settings_service, client, monkeypatch)
     page.show()
+    settle(qtbot, page)
     page.activateWindow()
     assert not page._coolant_limit_spin.isEnabled(), "precondition: gated, no capabilities"
     spin = page._poll_interval_spin
@@ -399,6 +420,7 @@ def test_a_refresh_while_editing_keeps_the_typed_value(qtbot, app_state, setting
     reads = client.reads
 
     app_state.set_capabilities(_caps())
+    settle(qtbot, page)
 
     assert client.reads == reads, "no read while an editor has focus"
     assert spin.value() == shown + 250
@@ -406,24 +428,26 @@ def test_a_refresh_while_editing_keeps_the_typed_value(qtbot, app_state, setting
 
 
 def test_a_later_good_read_clears_a_read_error_but_not_a_write_result(
-    qtbot, app_state, settings_service
+    qtbot, app_state, settings_service, monkeypatch
 ):
     from ventulus.api.errors import DaemonError
 
     app_state.capabilities = _caps()
     client = _FlakyConfigClient()
-    page = _settings_page(qtbot, app_state, settings_service, client)
+    page = _settings_page(qtbot, app_state, settings_service, client, monkeypatch)
 
     def broken():
         raise DaemonError("internal", "boom", status=500)
 
     client.get_daemon_config = broken  # type: ignore[method-assign]
     page.show()
+    settle(qtbot, page)
     assert "Could not read daemon configuration" in page._daemon_cfg_result.text()
 
     del client.get_daemon_config  # back to the class's working read
     page.hide()
     page.show()
+    settle(qtbot, page)
     assert page._daemon_cfg_result.isHidden()
 
     page._poll_interval_spin.setValue(2000)
@@ -433,13 +457,14 @@ def test_a_later_good_read_clears_a_read_error_but_not_a_write_result(
 
 
 def test_focus_parked_with_nothing_typed_does_not_block_the_read(
-    qtbot, app_state, settings_service
+    qtbot, app_state, settings_service, monkeypatch
 ):
     """Enter commits a value and keeps focus; a restart must still clear the banner."""
     app_state.capabilities = _caps()
     client = _FlakyConfigClient(config=_restart_pending_config())
-    page = _settings_page(qtbot, app_state, settings_service, client)
+    page = _settings_page(qtbot, app_state, settings_service, client, monkeypatch)
     page.show()
+    settle(qtbot, page)
     page.activateWindow()
     assert page._daemon_restart_banner.isVisibleTo(page), "precondition"
     spin = page._poll_interval_spin
@@ -448,24 +473,29 @@ def test_focus_parked_with_nothing_typed_does_not_block_the_read(
 
     client._config = _default_config()
     app_state.set_capabilities(_caps())
+    settle(qtbot, page)
     assert not page._daemon_restart_banner.isVisibleTo(page)
 
 
-def test_a_background_reread_keeps_the_selected_search_dir(qtbot, app_state, settings_service):
+def test_a_background_reread_keeps_the_selected_search_dir(
+    qtbot, app_state, settings_service, monkeypatch
+):
     app_state.capabilities = _caps()
     cfg = _default_config()
     at = next(i for i, k in enumerate(cfg.keys) if k.key == "profiles.search_dirs")
     dirs = ["/var/lib/ventulus/profiles", "/home/u/a", "/home/u/b"]
     cfg.keys[at] = _key("profiles.search_dirs", dirs, mutable=True, running_value=dirs)
     client = _FlakyConfigClient(config=cfg)
-    page = _settings_page(qtbot, app_state, settings_service, client)
+    page = _settings_page(qtbot, app_state, settings_service, client, monkeypatch)
     page.show()
+    settle(qtbot, page)
     listing = page._search_dirs_list
     listing.setCurrentRow(2)
     assert listing.currentItem().text() == "/home/u/b", "precondition"
     reads = client.reads
 
     app_state.set_capabilities(_caps())
+    settle(qtbot, page)
 
     assert client.reads == reads + 1, "precondition: the re-read happened"
     assert listing.currentItem() is not None
@@ -492,11 +522,14 @@ def test_the_verdict_is_green_only_while_thermal_safety_is_normal(live, css, tic
     assert text.startswith("✓") is tick
 
 
-def test_a_restart_takes_down_a_saved_but_pending_write_result(qtbot, app_state, settings_service):
+def test_a_restart_takes_down_a_saved_but_pending_write_result(
+    qtbot, app_state, settings_service, monkeypatch
+):
     app_state.capabilities = _caps()
     client = _FlakyConfigClient()
-    page = _settings_page(qtbot, app_state, settings_service, client)
+    page = _settings_page(qtbot, app_state, settings_service, client, monkeypatch)
     page.show()
+    settle(qtbot, page)
     # The daemon reports the key pending once written.
     client._config = _restart_pending_config()
     page._poll_interval_spin.setValue(500)
@@ -506,4 +539,5 @@ def test_a_restart_takes_down_a_saved_but_pending_write_result(qtbot, app_state,
 
     client._config = _default_config()
     app_state.set_capabilities(_caps())
+    settle(qtbot, page)
     assert page._daemon_cfg_result.isHidden()

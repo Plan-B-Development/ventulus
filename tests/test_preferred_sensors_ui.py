@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.settings_reads import own, serve_reads, settle
 from ventulus.api.errors import DaemonError
 from ventulus.api.models import (
     ConnectionState,
@@ -58,17 +59,20 @@ def _inventory() -> HwmonInventory:
 
 
 @pytest.fixture
-def settings_page(qapp, app_state, settings_service):
+def settings_page(qtbot, app_state, settings_service, monkeypatch):
     from ventulus.ui.pages.settings_page import SettingsPage
 
     client = _StubClient(_inventory())
+    serve_reads(monkeypatch, client)
     page = SettingsPage(state=app_state, settings_service=settings_service, client=client)
+    own(qtbot, page)
     return page, client
 
 
-def test_preferred_combos_populate_and_preselect(settings_page):
+def test_preferred_combos_populate_and_preselect(settings_page, qtbot):
     page, _client = settings_page
     page._refresh_preferred_sensors()
+    settle(qtbot, page)
     cpu = page._pref_cpu_combo
     assert cpu.count() == 3  # Automatic + 2 sensors
     assert cpu.itemData(0) is None  # Automatic clears the preference
@@ -77,36 +81,41 @@ def test_preferred_combos_populate_and_preselect(settings_page):
     assert any(t.startswith("★") for t in labels)  # recommended CPU is starred
 
 
-def test_programmatic_population_does_not_post(settings_page):
+def test_programmatic_population_does_not_post(settings_page, qtbot):
     page, client = settings_page
     page._refresh_preferred_sensors()
+    settle(qtbot, page)
     assert client.cpu_calls == []
     assert client.mb_calls == []
 
 
-def test_selecting_cpu_sensor_posts(settings_page):
+def test_selecting_cpu_sensor_posts(settings_page, qtbot):
     page, client = settings_page
     page._refresh_preferred_sensors()
+    settle(qtbot, page)
     idx = page._pref_cpu_combo.findData("hwmon:nct6798:x:SYSTIN")
     page._pref_cpu_combo.setCurrentIndex(idx)
     assert client.cpu_calls == ["hwmon:nct6798:x:SYSTIN"]
 
 
-def test_selecting_automatic_clears(settings_page):
+def test_selecting_automatic_clears(settings_page, qtbot):
     page, client = settings_page
     page._refresh_preferred_sensors()
+    settle(qtbot, page)
     client.cpu_calls.clear()
     page._pref_cpu_combo.setCurrentIndex(0)  # Automatic
     assert client.cpu_calls == [None]
 
 
-def test_focus_preferred_sensors_populates(settings_page):
+def test_focus_preferred_sensors_populates(settings_page, qtbot):
     """DEC-206/DEC-215: the merged readiness view's 'Pick a sensor' deep-link lands
     on the (now single-surface) Settings page with the picker populated, both roles."""
     page, _client = settings_page
     page.focus_preferred_sensors("cpu")
+    settle(qtbot, page)
     assert page._pref_cpu_combo.count() > 0  # refreshed from the daemon on arrival
     page.focus_preferred_sensors("mb")  # MB role accepted too
+    settle(qtbot, page)
     assert page._pref_mb_combo.count() > 0
 
 

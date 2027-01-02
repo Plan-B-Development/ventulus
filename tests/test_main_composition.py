@@ -48,6 +48,7 @@ bootstrap affordable.
 from __future__ import annotations
 
 import json
+import os
 import signal
 import sys
 from dataclasses import dataclass, field
@@ -489,3 +490,75 @@ def test_an_unreachable_daemon_falls_back_to_demo_at_the_composition(contained_m
     assert h.order == ["probe.close", "diagnostics.exiting", "instance.close"], (
         f"unexpected teardown for a demo-fallback launch: {h.order}"
     )
+
+
+def test_the_import_runs_first_but_never_behind_an_open_window(contained_main, monkeypatch):
+    """After the single-instance check, before `ensure_dirs()` and everything after
+    it, which writes into the new directories."""
+    h = contained_main
+    calls: list[str] = []
+    real_import, real_dirs = main_mod.import_legacy_user_dirs, main_mod.ensure_dirs
+    monkeypatch.setattr(
+        main_mod, "import_legacy_user_dirs", lambda: calls.append("import") or real_import()
+    )
+    monkeypatch.setattr(main_mod, "ensure_dirs", lambda: calls.append("dirs") or real_dirs())
+    monkeypatch.setattr(SingleInstance, "acquire", lambda self: False)
+    monkeypatch.setattr(SingleInstance, "notify_existing", lambda self: True)
+    monkeypatch.setattr(sys, "argv", ["ventulus", "--demo"])
+    assert main_mod.main() == 0
+    assert calls == [], "a launch that only raises the open window must touch no files"
+
+    monkeypatch.setattr(SingleInstance, "acquire", lambda self: True)
+    _run(h, ["ventulus", "--demo"], monkeypatch)
+    h.window.close()
+    assert calls == ["import", "dirs"]
+
+
+def test_a_failed_control_ofc_import_is_shown_and_succeeds_on_the_next_start(
+    contained_main, monkeypatch
+):
+    """`IMP-a`, through two whole starts: everything after the import writes into
+    the new directory, which used to make it look like the user's own."""
+    h = contained_main
+    old = paths_mod.config_dir().with_name("control-ofc")
+    (old / "profiles").mkdir(parents=True)
+    (old / "app_settings.json").write_text(json.dumps({"fan_aliases": {"h:pwm2": "AIO Pump"}}))
+    locked = old / "profiles" / "quiet.json"
+    locked.write_text(json.dumps({"id": "quiet", "name": "Quiet", "controls": [], "curves": []}))
+    locked.chmod(0)
+    if os.access(locked, os.R_OK):
+        pytest.skip("running as root: an unreadable file cannot be modelled")
+
+    seeding: list[bool] = []
+    real_window = main_mod.MainWindow
+
+    def window(**kw):
+        seeding.append(kw["seed_fan_names"])
+        return real_window(**kw)
+
+    monkeypatch.setattr(main_mod, "MainWindow", window)
+
+    def warnings() -> list[str]:
+        rows = h.window_kwargs["state"]._external_warnings
+        return [w["message"] for w in rows if w["source"] == "import"]
+
+    try:
+        _run(h, ["ventulus", "--demo"], monkeypatch)
+        h.window.close()
+        (message,) = warnings()
+        assert str(old) in message and "Do not delete that folder" in message
+    finally:
+        locked.chmod(0o644)
+    assert paths_mod.app_settings_path().exists() and list(paths_mod.themes_dir().iterdir()), (
+        "precondition: the failed start wrote into the new directory"
+    )
+
+    h.app.exec_calls = 0
+    _run(h, ["ventulus", "--demo"], monkeypatch)
+    h.window.close()
+
+    assert warnings() == []
+    # Names adopted from profiles would pass for the user's and beat the old ones.
+    assert seeding == [False, True]
+    assert (paths_mod.profiles_dir() / "quiet.json").exists()
+    assert h.settings_as_main_loaded_them().fan_aliases == {"h:pwm2": "AIO Pump"}
