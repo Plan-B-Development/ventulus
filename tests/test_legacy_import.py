@@ -268,13 +268,14 @@ def test_two_first_starts_at_once_import_once_and_report_nothing(xdg, monkeypatc
 
     _old_install(*xdg)
     real = legacy_import.import_dir
-    importing, outcomes, calls = threading.Event(), [], []
+    outcomes, calls = [], []
 
     def slow(old, new):
         calls.append(new)
-        importing.set()
-        second.start() if len(calls) == 1 else None
-        second.join(0.3)  # it must still be waiting for the lock
+        # Only the first import: either start may get to the second directory.
+        if len(calls) == 1:
+            second.start()
+            second.join(0.3)  # it must still be waiting for the lock
         return real(old, new)
 
     second = threading.Thread(target=lambda: outcomes.append(_one_start()))
@@ -282,7 +283,7 @@ def test_two_first_starts_at_once_import_once_and_report_nothing(xdg, monkeypatc
     first = _one_start()
     second.join(5)
 
-    assert importing.is_set() and len(outcomes) == 1
+    assert len(outcomes) == 1
     assert first.problems == outcomes[0].problems == []
     assert sorted(calls) == sorted({paths.config_dir(), paths.data_dir()})
     assert not legacy_import.pending_marker(paths.config_dir()).exists()
