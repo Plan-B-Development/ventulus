@@ -5,6 +5,11 @@ rename. Version numbers carry on from Control-OFC.
 
 ## [Unreleased]
 
+## [6.8.0] — 2027-01-02
+
+Pairs with `ventulusd` >= v3.0.0, which the package requires; ventulusd 5.12.0 is the matching daemon
+release.
+
 ### Added
 
 - **When a profile changed both here and in the daemon, the app asks which copy to keep.** Save, Rename and
